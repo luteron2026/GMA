@@ -2,8 +2,9 @@
 //
 // Browsers connect straight to each other (WebRTC) through PeerJS. The host's browser is the
 // hub: everyone else connects to it, and it passes each player's position on to the others.
-// PeerJS's free public server only introduces the browsers to each other; when a network
-// blocks direct connections, PeerJS's public relay (TURN) server carries the traffic instead.
+// PeerJS's free public server only introduces the browsers to each other. When a network
+// blocks direct connections (school and work Wi-Fi often do), a relay (TURN) server carries
+// the traffic instead: Metered's free Open Relay when it's set up below, else PeerJS's own.
 //
 // Each player still plays their own game: their own students, imps, missions and Chapel
 // Credits. Only where you are (on foot, in a vehicle, or inside a building) is shared.
@@ -24,6 +25,28 @@ const STALE_MS = 90000; // drop a player we haven't heard from in this long
 // Shirt colors for the other players, so friends are easy to tell apart (and from you, in navy)
 const SHIRTS = [0xd8342b, 0x2fa84f, 0xf08c1a, 0x8e44ad, 0x17a2b8, 0xe84393, 0xf1c40f, 0x6d4c41];
 
+// Relay servers for networks that block direct connections. From a free Metered account
+// (https://www.metered.ca/tools/openrelay/): the app name (the part before .metered.live)
+// and the TURN API key. This key is meant to be used from web pages, so it's fine to have it
+// here in the public code; the free plan is capped at 20 GB a month, so it can't run up a bill.
+const METERED_APP = 'gma';
+const METERED_KEY = 'd61ce1b2d0f185b4d9b6affee3d594362f11';
+const JOIN_TIMEOUT = 25000; // ms: going through a relay takes longer than a direct connection
+const BLOCKED = 'Couldn\'t connect to the host. One of your networks (school or work Wi-Fi often does this) is blocking connections between devices. Try again, or have one of you switch to phone data.';
+
+let iceServers = null;
+async function relayServers() {
+  if (!METERED_APP || !METERED_KEY) return null; // PeerJS's built-in servers
+  if (!iceServers) {
+    iceServers = fetch(`https://${METERED_APP}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(METERED_KEY)}`,
+      AbortSignal.timeout ? { signal: AbortSignal.timeout(6000) } : {})
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+      .then((list) => (Array.isArray(list) && list.length ? [{ urls: 'stun:stun.l.google.com:19302' }, ...list] : null))
+      .catch((err) => { console.warn('multiplayer: relay servers unavailable', err); iceServers = null; return null; });
+  }
+  return iceServers;
+}
+
 let peerScript = null;
 function loadPeerJS() {
   if (window.Peer) return Promise.resolve(window.Peer);
@@ -40,9 +63,11 @@ function loadPeerJS() {
 }
 
 // ?signal=localhost:9000 points at your own PeerJS server (handy for testing offline)
-function peerOptions() {
+async function peerOptions() {
   const sig = new URLSearchParams(location.search).get('signal');
   const opts = { debug: 0 };
+  const ice = await relayServers();
+  if (ice) opts.config = { iceServers: ice };
   if (sig) {
     const [host, port] = sig.split(':');
     Object.assign(opts, { host, port: Number(port) || 9000, path: '/', secure: location.protocol === 'https:' && host !== 'localhost' });
@@ -200,9 +225,9 @@ export class Net {
   get count() { return this.remotes.size + 1; }
 
   async createPeer(id) {
-    const Peer = await loadPeerJS();
+    const [Peer, opts] = await Promise.all([loadPeerJS(), peerOptions()]);
     return new Promise((resolve, reject) => {
-      const peer = id ? new Peer(id, peerOptions()) : new Peer(peerOptions());
+      const peer = id ? new Peer(id, opts) : new Peer(opts);
       const fail = (err) => { peer.destroy(); reject(err); };
       peer.once('open', () => { peer.off('error', fail); resolve(peer); });
       peer.once('error', fail);
@@ -302,10 +327,13 @@ export class Net {
       };
       const onErr = (err) => finish(friendlyError(err));
       this.peer.on('error', onErr);
-      const timer = setTimeout(() => finish('The room didn\'t answer. The host may have left, or a network is blocking the connection.'), 15000);
+      const timer = setTimeout(() => finish(BLOCKED), JOIN_TIMEOUT);
       const conn = this.peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
       this.hostConn = conn;
-      conn.on('open', () => conn.send({ t: 'hello', v: PROTOCOL, name: this.name }));
+      let opened = false;
+      conn.on('open', () => { opened = true; conn.send({ t: 'hello', v: PROTOCOL, name: this.name }); });
+      // The connection between the two devices couldn't be made, even through the relay
+      conn.on('error', (err) => { if (!done) { console.warn('multiplayer:', err.type, err); finish(BLOCKED); } });
       conn.on('data', (msg) => {
         if (!msg || typeof msg !== 'object') return;
         if (msg.t === 'welcome') {
@@ -324,7 +352,7 @@ export class Net {
         }
       });
       conn.on('close', () => {
-        if (!done) { finish('The room closed.'); return; }
+        if (!done) { finish(opened ? 'The room closed.' : BLOCKED); return; }
         if (this.closed) return;
         this.leave(true);
         this.onClosed('The host left, so the room closed. You\'re playing solo now.');
