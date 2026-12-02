@@ -9,6 +9,7 @@ export class Vehicle {
     this.type = type;
     this.spec = VEHICLE_TYPES[type];
     color = color ?? this.spec.colors[Math.floor(Math.random() * this.spec.colors.length)];
+    this.color = color;
     this.mesh = makeVehicle(type, color);
     this.x = x; this.z = z; this.heading = heading;
     this.speed = 0;

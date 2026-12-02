@@ -141,6 +141,14 @@ export class HUD {
         ctx.fillText(m.letter, x, y + 0.5);
       }
     }
+    if (g.net) {
+      for (const r of g.net.remotes.values()) {
+        if (!r.root.visible) continue;
+        const [x, y] = clampEdge(toMini(r.root.position.x, r.root.position.z));
+        ctx.fillStyle = r.color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    }
     // Player arrow
     ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#1f3a6e'; ctx.lineWidth = 2;
     ctx.beginPath();

@@ -91,6 +91,7 @@ export class Game {
     this.needCd = 2;
     this.nearMissCd = 0;
     this.ride = null;
+    this.net = null; // multiplayer room (net.js), when playing with friends
 
     const sp = this.world.places.spawn;
     this.player = new Player(this, sp[0], sp[1]);
@@ -112,7 +113,7 @@ export class Game {
     this.input.bindCanvas(canvas);
     addEventListener('resize', () => this.resize());
     // Save whenever the player leaves: closing the tab, switching apps, or navigating away
-    addEventListener('pagehide', () => this.persist());
+    addEventListener('pagehide', () => { this.persist(); if (this.net) this.net.leave(true); });
     addEventListener('beforeunload', () => this.persist());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.persist(); });
     this.resize();
@@ -774,6 +775,7 @@ export class Game {
     else if (this.state === 'inside') this.interior.update(dt);
     else if (this.state === 'title') this.titleCam(dt);
     else if (this.state === 'faint' || this.state === 'ending') { this.updateWorldOnly(dt); this.updateCamera(dt); }
+    if (this.net && this.state !== 'title') this.net.update(dt);
 
     this.renderer.render(this.interior && (this.state === 'inside' || this.state === 'pause') ? this.interior.scene : this.scene, this.camera);
     inp.endFrame();

@@ -21,9 +21,10 @@ export class Input {
     this.touchButtons = new Set();
     this.isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
+    const typing = (e) => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
     addEventListener('keydown', (e) => {
       const a = KEYMAP[e.code];
-      if (!a) return;
+      if (!a || typing(e)) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (!this.down.has(a)) this.pressed.add(a);
       this.down.add(a);
