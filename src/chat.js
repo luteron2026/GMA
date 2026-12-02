@@ -16,6 +16,10 @@ export class Chat {
     this.form = $('chat-form');
     this.input = $('chat-input');
     this.btn = $('btn-chat');
+    this.hint = $('chat-hint');
+    this.badge = $('chat-unread');
+    this.unread = 0;
+    this.hint.textContent = game.input.isTouch ? 'Tap 💬 to chat' : 'Press T to chat';
     this.input.maxLength = CHAT_MAX;
     this.lastSent = 0;
     this.isOpen = false;
@@ -34,12 +38,13 @@ export class Chat {
     const on = !!this.game.net;
     this.root.hidden = !on;
     this.btn.hidden = !on;
-    if (!on) { this.close(); this.log.textContent = ''; }
+    if (!on) { this.close(); this.log.textContent = ''; this.setUnread(0); }
   }
 
   open() {
     if (!this.game.net || this.isOpen) return;
     this.isOpen = true;
+    this.setUnread(0);
     this.game.input.releaseAll();
     this.root.classList.add('open');
     this.form.hidden = false;
@@ -79,7 +84,17 @@ export class Chat {
     this.log.appendChild(line);
     while (this.log.children.length > 40) this.log.firstChild.remove();
     this.log.scrollTop = this.log.scrollHeight;
-    if (!mine) this.game.audio.chat();
+    if (!mine) {
+      this.game.audio.chat();
+      if (!this.isOpen) this.setUnread(this.unread + 1);
+    }
+  }
+
+  // Messages that came in while the box was closed, shown on the 💬 button
+  setUnread(n) {
+    this.unread = n;
+    this.badge.hidden = n === 0;
+    this.badge.textContent = n > 9 ? '9+' : String(n);
   }
 
   system(text) {

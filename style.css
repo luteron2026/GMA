@@ -107,6 +107,14 @@ body.playing #hud { display: block; }
 #chat-input:focus { outline: none; }
 #btn-chat { right: calc(328px + var(--safe-r)); }
 #btn-chat[hidden] { display: none; }
+#chat-unread {
+  position: absolute; top: -6px; right: -8px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: #d8342b; border: 2px solid #fff; color: #fff; font: bold 11px/16px "Trebuchet MS", sans-serif; text-align: center;
+  animation: starBump .4s ease-out;
+}
+#chat-unread[hidden] { display: none; }
+#chat-hint { margin-top: 3px; font-size: 12px; opacity: .6; text-shadow: 0 1px 2px #000; }
+#chat.open #chat-hint { display: none; }
 .credits { margin-top: 4px; font: 900 24px/1.1 "Arial Black", Impact, sans-serif; color: #7ee081; text-shadow: 0 3px 0 #0c3a14; }
 .credits small { font: bold 11px "Trebuchet MS", sans-serif; color: #dff5e1; letter-spacing: 1px; }
 #vehicle { margin-top: 6px; font-size: 13px; font-weight: bold; text-shadow: 0 1px 2px #000; min-height: 1em; }

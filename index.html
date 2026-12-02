@@ -43,9 +43,10 @@
     <button id="btn-pause" class="corner-btn" aria-label="Pause">⏸</button>
     <button id="btn-mute" class="corner-btn" aria-label="Toggle sound">🔊</button>
     <button id="btn-vreset" class="corner-btn" aria-label="Reset vehicles" title="Put every vehicle back where it started">🔄</button>
-    <button id="btn-chat" class="corner-btn" aria-label="Chat" title="Chat (T)" hidden>💬</button>
+    <button id="btn-chat" class="corner-btn" aria-label="Chat" title="Chat (T)" hidden>💬<span id="chat-unread" hidden></span></button>
     <div id="chat" hidden>
       <div id="chat-log" aria-live="polite"></div>
+      <div id="chat-hint"></div>
       <form id="chat-form" hidden><input id="chat-input" autocomplete="off" spellcheck="true" enterkeyhint="send" placeholder="Say something nice… (Enter sends, Esc closes)"></form>
     </div>
   </div>
@@ -110,6 +111,7 @@
       <div id="mp-pause" hidden>
         <div id="mp-pause-code"></div>
         <ul id="mp-players"></ul>
+        <button class="btn small-btn" id="mp-pause-chat">💬 Chat</button>
         <button class="btn small-btn" id="mp-pause-copy">Copy invite link</button>
         <button class="btn" id="mp-leave">Leave room</button>
       </div>

@@ -103,6 +103,7 @@ boot();
 // ---------- multiplayer: the title screen panel, the pause menu list and the HUD badge ----------
 
 const NAME_KEY = 'gma-player-name';
+const chatHow = (game) => (game.input.isTouch ? 'Tap <b>💬</b>' : 'Press <b>T</b>');
 function savedName() { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } }
 function rememberName(n) { try { localStorage.setItem(NAME_KEY, n); } catch { /* storage blocked */ } }
 
@@ -168,7 +169,7 @@ function setupMultiplayer(game, begin) {
       if (msg) setTimeout(() => { game.toast(msg); game.audio.win(); }, 1200);
     };
     game.chat.refresh();
-    game.chat.system(`You're in room ${net.code}. Press ${game.input.isTouch ? '💬' : 'T'} to chat. Be kind: bad words get blocked.`);
+    game.chat.system(`You're in room ${net.code}. ${chatHow(game).replace(/<\/?b>/g, '')} to chat. Be kind.`);
     refresh();
   };
 
@@ -226,7 +227,7 @@ function setupMultiplayer(game, begin) {
     pending = null;
     show(false);
     begin();
-    game.toast(`👥 You're hosting room <b>${escapeHTML(game.net.code)}</b>. The code is in the pause menu too.`);
+    game.toast(`👥 You're hosting room <b>${escapeHTML(game.net.code)}</b>. The code is in the pause menu too. ${chatHow(game)} to chat.`);
   });
 
   codeEl.addEventListener('input', () => { codeEl.value = cleanCode(codeEl.value); });
@@ -251,7 +252,12 @@ function setupMultiplayer(game, begin) {
     show(false);
     begin();
     const others = [...net.remotes.values()].map((r) => `<b>${escapeHTML(r.name)}</b>`);
-    game.toast(`👥 Joined room <b>${escapeHTML(code)}</b>${others.length ? ` with ${others.join(', ')}` : ''}.`);
+    game.toast(`👥 Joined room <b>${escapeHTML(code)}</b>${others.length ? ` with ${others.join(', ')}` : ''}. ${chatHow(game)} to chat.`);
+  });
+
+  $('mp-pause-chat').addEventListener('click', () => {
+    game.pause(false);
+    game.chat.open();
   });
 
   $('mp-leave').addEventListener('click', () => {
