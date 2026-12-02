@@ -10,8 +10,8 @@
 // Both values below are meant to be public: the key is Supabase's "publishable" (anon) key,
 // and players can only call the game's own functions with it, not read or change the tables.
 
-export const SUPABASE_URL = ''; // e.g. 'https://abcdefghijkl.supabase.co'
-export const SUPABASE_KEY = ''; // the project's publishable key (sb_publishable_…) or legacy anon key
+export const SUPABASE_URL = 'https://pycqlppvxdyzmehaxasw.supabase.co'; // '' turns the online service off
+export const SUPABASE_KEY = 'sb_publishable_4hVgLr9RDvR1CG8hewaHow_y3-bggiO'; // the project's publishable key
 
 export const onlineEnabled = () => !!(SUPABASE_URL && SUPABASE_KEY);
 
