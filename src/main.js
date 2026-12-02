@@ -1,6 +1,6 @@
 import { Game } from './game.js';
 import { hasProgress, storageAvailable } from './save.js';
-import { Net, cleanName, cleanCode, escapeHTML } from './net.js';
+import { Net, cleanName, cleanRoom, escapeHTML } from './net.js';
 import { Chat } from './chat.js';
 import { refLink, rewardShare, shareBonusReady, noteIncoming, claimWelcome, meetPlayer, connect, leaderboard, setLeaderboardName, SHARE_BONUS } from './referral.js';
 import { onlineEnabled } from './online.js';
@@ -74,7 +74,7 @@ function boot() {
   });
   $('abandon').addEventListener('click', () => { game.missions.abandon(); game.pause(false); });
   $('to-menu').addEventListener('click', () => {
-    if (game.net && !confirm('Going to the main menu leaves the multiplayer room. Go anyway?')) return;
+    if (game.net && !confirm('Going to the main menu leaves multiplayer. Go anyway?')) return;
     if (game.net) { game.net.leave(); game.net = null; }
     game.toTitle();
     if (game.chat) game.chat.refresh();
@@ -111,52 +111,63 @@ function rememberName(n) { try { localStorage.setItem(NAME_KEY, n); } catch { /*
 
 function setupMultiplayer(game, begin) {
   const panel = $('mp'), title = $('title'), status = $('mp-status');
-  const nameEl = $('mp-name'), codeEl = $('mp-code');
-  let pending = null; // a room we're hosting or joining from the title screen, before playing
+  const nameEl = $('mp-name'), chatOn = $('mp-chat-on');
+  const params = new URLSearchParams(location.search);
+  let hint = cleanRoom(params.get('online')); // the room a friend's invite link says they're in
   let busy = false;
   nameEl.value = savedName();
 
   const say = (text, err = false) => { status.textContent = text; status.classList.toggle('err', err); };
   const setBusy = (b) => {
     busy = b;
-    for (const id of ['mp-host', 'mp-join', 'mp-back']) $(id).disabled = b;
+    for (const id of ['mp-go', 'mp-back']) $(id).disabled = b;
   };
   const show = (on) => {
     panel.classList.toggle('show', on);
     title.classList.toggle('show', !on);
   };
-  const reset = () => {
-    $('mp-choose').hidden = false;
-    $('mp-hosting').hidden = true;
-    say('');
-  };
   const needName = () => {
     const n = cleanName(nameEl.value);
-    if (!n) { say('Type your name first, so friends know who you are.', true); nameEl.focus(); return null; }
+    if (!n) { say('Type your name first, so other players know who you are.', true); nameEl.focus(); return null; }
     nameEl.value = n;
     rememberName(n);
     setLeaderboardName(n);
     return n;
   };
 
+  let shownPlayers = '';
   const refresh = () => {
     const net = game.net;
     const badge = $('mp-badge');
     $('mp-pause').hidden = !net;
-    if (game.chat && game.chat.root.hidden === !!net) game.chat.refresh();
+    if (game.chat && game.chat.root.hidden === !!(net && game.chat.enabled)) game.chat.refresh();
+    $('mp-chat-toggle').textContent = game.chat.enabled ? 'Turn chat off' : 'Turn chat on';
+    $('mp-pause-chat').hidden = !game.chat.enabled;
     if (!net) { badge.textContent = ''; return; }
     const n = net.count;
-    badge.textContent = `👥 Room ${net.code} · ${n} player${n === 1 ? '' : 's'}`;
-    $('mp-pause-code').innerHTML = `Room <b>${escapeHTML(net.code)}</b>${net.isHost ? ' (you\'re the host)' : ''}`;
-    $('mp-pause-copy').hidden = false;
-    $('mp-players').innerHTML = net.players().map((p) =>
-      `<li><span class="dot" style="background:${p.color}"></span>${escapeHTML(p.name)}${p.you ? ' (you)' : ''}${p.place ? ` <span class="where">· ${escapeHTML(p.place)}</span>` : ''}</li>`).join('');
-    if (pending && pending.isHost && panel.classList.contains('show')) {
-      const friends = n - 1;
-      say(friends ? `${friends} friend${friends === 1 ? ' has' : 's have'} joined.` : 'Waiting for friends… (you can start now, they can join any time)');
-    }
+    const others = n - 1;
+    badge.textContent = net.busy ? '👥 Reconnecting…' : `👥 Online · ${n} player${n === 1 ? '' : 's'}`;
+    $('mp-pause-code').textContent = net.busy ? 'Reconnecting…'
+      : others ? `Online with ${others} other player${others === 1 ? '' : 's'}` : 'Online. Nobody else is on right now.';
+    const html = net.players().map((p) => {
+      const muted = game.chat.isMuted(p.key);
+      const btn = p.you ? '' : ` <button class="mute-btn${muted ? ' on' : ''}" data-key="${escapeHTML(p.key)}" aria-label="${muted ? 'Unmute' : 'Mute'} ${escapeHTML(p.name)}">${muted ? 'Muted' : 'Mute'}</button>`;
+      return `<li><span class="dot" style="background:${p.color}"></span><span class="${muted ? 'muted-name' : ''}">${escapeHTML(p.name)}</span>${p.you ? ' (you)' : ''}${p.place ? ` <span class="where">· ${escapeHTML(p.place)}</span>` : ''}${btn}</li>`;
+    }).join('');
+    // Only when it changed, so a click on a Mute button isn't lost to a rebuild
+    if (html !== shownPlayers) { $('mp-players').innerHTML = html; shownPlayers = html; }
   };
   setInterval(refresh, 1000);
+
+  $('mp-players').addEventListener('click', (e) => {
+    const btn = e.target.closest('.mute-btn');
+    if (!btn) return;
+    const key = btn.dataset.key;
+    const name = [...(game.net ? game.net.remotes.values() : [])].find((r) => r.key === key)?.name || 'That player';
+    const muted = game.chat.toggleMute(key);
+    game.toast(muted ? `🔇 Muted <b>${escapeHTML(name)}</b>. You won't see their chat.` : `Unmuted <b>${escapeHTML(name)}</b>.`);
+    refresh();
+  });
 
   const attach = (net) => {
     game.net = net;
@@ -166,18 +177,19 @@ function setupMultiplayer(game, begin) {
       game.toast(msg);
       refresh();
     };
-    net.onChat = (name, color, text) => game.chat.add(name, color, text);
+    net.onNotice = (msg) => game.toast(msg);
+    net.onChat = (name, color, text, key) => game.chat.hear(name, color, text, key);
     net.onMeet = (r) => meetPlayer(game, r, (msg) => setTimeout(() => { game.toast(msg); game.audio.win(); }, 1200), () => game.net === net && net.remotes.get(r.id) === r);
     game.chat.refresh();
-    game.chat.system(`You're in room ${net.code}. ${chatHow(game).replace(/<\/?b>/g, '')} to chat. Be kind.`);
+    game.chat.system(`You're online. ${chatHow(game).replace(/<\/?b>/g, '')} to chat. Be kind. Mute anyone from the pause menu.`);
     refresh();
   };
 
   const copyLink = async (net, where) => {
     const link = net.inviteLink();
     try {
-      if (game.input.isTouch && navigator.share) await navigator.share({ title: 'Grand Mustang Auto', text: `Join my room: ${net.code}`, url: link });
-      else { await navigator.clipboard.writeText(link); where('Invite link copied.'); }
+      if (game.input.isTouch && navigator.share) await navigator.share({ title: 'Grand Mustang Auto', text: 'Come play Grand Mustang Auto with me!', url: link });
+      else { await navigator.clipboard.writeText(link); where('Invite link copied. Friends who open it join you.'); }
       if (shareBonusReady(game.save)) game.toast(await rewardShare(game)); // inviting friends counts as sharing
     } catch (err) {
       if (err && err.name === 'AbortError') return; // closed the share sheet
@@ -186,74 +198,52 @@ function setupMultiplayer(game, begin) {
   };
 
   $('mp-open').addEventListener('click', () => {
-    reset();
+    say('');
     show(true);
-    (nameEl.value ? codeEl : nameEl).focus();
+    if (!nameEl.value) nameEl.focus();
   });
 
   $('mp-back').addEventListener('click', () => {
     if (busy) return;
-    if (pending) { pending.leave(); if (game.net === pending) game.net = null; pending = null; refresh(); }
     show(false);
   });
 
-  $('mp-host').addEventListener('click', async () => {
+  chatOn.checked = game.chat.enabled;
+  chatOn.addEventListener('change', () => { game.chat.setEnabled(chatOn.checked); refresh(); });
+  $('mp-chat-toggle').addEventListener('click', () => {
+    game.chat.setEnabled(!game.chat.enabled);
+    chatOn.checked = game.chat.enabled;
+    game.toast(game.chat.enabled ? '💬 Chat is on.' : 'Chat is off. You won\'t see or send messages.');
+    refresh();
+  });
+
+  $('mp-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
     const name = needName();
     if (!name || busy) return;
     setBusy(true);
-    say('Opening a room…');
+    say('Finding other players…');
     const net = new Net(game, name);
     try {
-      await net.host();
+      await net.start(hint);
     } catch (err) {
       net.leave(true);
       say(err.message, true);
       setBusy(false);
       return;
     }
-    setBusy(false);
-    pending = net;
-    attach(net);
-    $('mp-room-code').textContent = net.code;
-    $('mp-choose').hidden = true;
-    $('mp-hosting').hidden = false;
-    refresh();
-  });
-
-  $('mp-copy').addEventListener('click', () => pending && copyLink(pending, (t) => say(t)));
-  $('mp-pause-copy').addEventListener('click', () => game.net && copyLink(game.net, (t) => game.toast(escapeHTML(t))));
-
-  $('mp-start').addEventListener('click', () => {
-    pending = null;
-    show(false);
-    begin();
-    game.toast(`👥 You're hosting room <b>${escapeHTML(game.net.code)}</b>. The code is in the pause menu too. ${chatHow(game)} to chat.`);
-  });
-
-  codeEl.addEventListener('input', () => { codeEl.value = cleanCode(codeEl.value); });
-  $('mp-join-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = needName();
-    if (!name || busy) return;
-    const code = cleanCode(codeEl.value);
-    if (code.length !== 5) { say('Type the 5-character room code from your friend.', true); codeEl.focus(); return; }
-    setBusy(true);
-    say(`Joining room ${code}…`);
-    const net = new Net(game, name);
-    try {
-      await net.join(code);
-    } catch (err) {
-      say(err.message, true);
-      setBusy(false);
-      return;
-    }
+    hint = 0;
     setBusy(false);
     attach(net);
     show(false);
     begin();
     const others = [...net.remotes.values()].map((r) => `<b>${escapeHTML(r.name)}</b>`);
-    game.toast(`👥 Joined room <b>${escapeHTML(code)}</b>${others.length ? ` with ${others.join(', ')}` : ''}. ${chatHow(game)} to chat.`);
+    game.toast(others.length
+      ? `👥 You're online with ${others.join(', ')}. ${game.chat.enabled ? `${chatHow(game)} to chat.` : ''}`
+      : '👥 You\'re online. Nobody else is on right now; anyone who picks Multiplayer will show up here.');
   });
+
+  $('mp-pause-copy').addEventListener('click', () => game.net && copyLink(game.net, (t) => game.toast(escapeHTML(t))));
 
   $('mp-pause-chat').addEventListener('click', () => {
     game.pause(false);
@@ -266,17 +256,14 @@ function setupMultiplayer(game, begin) {
     game.net = null;
     refresh();
     game.pause(false);
-    game.toast('You left the room. You\'re playing solo now.');
+    game.toast('You left multiplayer. You\'re playing solo now.');
   });
 
-  // An invite link (?room=CODE) opens the panel with the code filled in
-  const invited = cleanCode(new URLSearchParams(location.search).get('room'));
-  if (invited) {
-    reset();
-    codeEl.value = invited;
+  // An invite link (?online=N, or an old ?room=CODE one) opens the panel
+  if (hint || params.get('room')) {
     show(true);
-    if (!nameEl.value) { say(`You're invited to room ${invited}. Type your name, then press Join.`); nameEl.focus(); }
-    else say(`You're invited to room ${invited}. Press Join.`);
+    if (!nameEl.value) { say('A friend invited you to play online. Type your name, then press Play online.'); nameEl.focus(); }
+    else say('A friend invited you to play online. Press Play online.');
   }
 }
 

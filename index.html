@@ -111,9 +111,12 @@
       <div id="mp-pause" hidden>
         <div id="mp-pause-code"></div>
         <ul id="mp-players"></ul>
-        <button class="btn small-btn" id="mp-pause-chat">💬 Chat</button>
-        <button class="btn small-btn" id="mp-pause-copy">Copy invite link</button>
-        <button class="btn" id="mp-leave">Leave room</button>
+        <div class="pause-row">
+          <button class="btn small-btn" id="mp-pause-chat">💬 Chat</button>
+          <button class="btn small-btn" id="mp-chat-toggle">Turn chat off</button>
+          <button class="btn small-btn" id="mp-pause-copy">Invite a friend</button>
+        </div>
+        <button class="btn" id="mp-leave">Leave multiplayer</button>
       </div>
       <p class="small">Progress saves automatically on this device, even if you close the page.</p>
     </div>
@@ -123,25 +126,14 @@
     <div class="panel mp-panel">
       <h2>Multiplayer</h2>
       <label class="mp-label" for="mp-name">Your name (shown over your head)</label>
-      <input id="mp-name" class="mp-input" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Your name">
-      <div id="mp-choose">
-        <button class="btn primary" id="mp-host">HOST A GAME</button>
-        <div class="mp-or">or join a friend's room</div>
-        <form id="mp-join-form" class="mp-join-row">
-          <input id="mp-code" class="mp-input code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Room code">
-          <button class="btn" id="mp-join" type="submit">JOIN</button>
-        </form>
-      </div>
-      <div id="mp-hosting" hidden>
-        <div class="mp-label">Your room code</div>
-        <div id="mp-room-code" class="mp-code-big"></div>
-        <p class="small">Friends pick Multiplayer and type this code, or open your invite link.</p>
-        <button class="btn small-btn" id="mp-copy">Copy invite link</button>
-        <button class="btn primary" id="mp-start">START PLAYING</button>
-      </div>
+      <form id="mp-form">
+        <input id="mp-name" class="mp-input" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Your name">
+        <button class="btn primary" id="mp-go" type="submit">PLAY ONLINE</button>
+      </form>
+      <label class="mp-check"><input type="checkbox" id="mp-chat-on" checked> Show chat</label>
       <p id="mp-status" role="status"></p>
       <button class="btn small-btn" id="mp-back">Back</button>
-      <p class="small mp-note">Up to 8 players. You'll see each other walking and driving around campus, but everyone keeps their own missions, imps and Chapel Credits. Your phone or computer connects straight to the other players', so only share the code with people you know.</p>
+      <p class="small mp-note">Everyone who picks Multiplayer plays on the same campus. You'll see each other walking and driving around, but everyone keeps their own missions, imps and Chapel Credits. You'll meet people you don't know: you can mute anyone from the pause menu, or turn chat off. Devices connect straight to each other, so the player whose device links up your group can see your IP address, as in any game that connects players directly.</p>
     </div>
   </div>
 

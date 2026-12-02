@@ -13,27 +13,32 @@ Runs in any modern browser on desktop and phone. There's nothing to install and 
 
 New players get a short **tutorial** (walk, sprint, jump, throw a Bible at a demon, help a student, hop on a bike, how sin works). It can be skipped, and replayed from the pause menu; finishing it the first time is worth 50 Chapel Credits.
 
-The pause menu has **Main menu**, which saves and goes back to the title screen (**Continue** picks up where you were; in a multiplayer room it leaves the room first).
+The pause menu has **Main menu**, which saves and goes back to the title screen (**Continue** picks up where you were; in multiplayer it leaves multiplayer first).
 
 ### Single player or multiplayer
 
-Pick **Single Player** on the title screen to play alone, or **Multiplayer** to play with friends:
+Pick **Single Player** on the title screen to play alone, or **Multiplayer** to play online with everyone else who's on. There are no rooms or codes: type your name, press **Play online**, and you're on campus with the other players.
 
-1. One person types their name and picks **Host a game**. They get a 5-character room code, and can copy an invite link that fills it in for their friends.
-2. Everyone else picks **Multiplayer**, types their name and the code, and presses **Join**.
-3. Up to 8 players share a room. You see each other walking and driving around campus, with each player's name over their head, a different shirt color for each player, and a colored dot for each one on the minimap. When someone goes inside a building they disappear from the map until they come back out.
+You see each other walking and driving around campus, with each player's name over their head, a different shirt color for each player, and a colored dot for each one on the minimap. When someone goes inside a building they disappear from the map until they come back out.
 
-The room code, the list of players (and which building each one is in), a copy-invite-link button and **Leave room** are in the pause menu. The HUD shows the room and how many players are in it.
+The pause menu lists who's online (and which building each one is in), with **Mute** next to each player, **Turn chat off**, **Invite a friend** (a link that puts them on campus with you) and **Leave multiplayer**. The HUD shows how many players are online.
 
 What's shared and what isn't, for now:
 
-- **Shared:** where everyone is, on foot (jumps included), riding a bike or scooter (you see them on it), or in a vehicle, and the room **chat**.
-- **Not shared:** students, imps, missions, Chapel Credits and parked cars. Each player has their own, and progress saves on each player's own device as it does in single player. So when a friend drives off in a parked golf cart, your copy of that cart is still in its parking spot.
-- **The host keeps the room open.** If the host closes the game, the room closes and everyone else keeps playing solo.
+- **Shared:** where everyone is, on foot (jumps included), riding a bike or scooter (you see them on it), or in a vehicle, and the **chat**.
+- **Not shared:** students, imps, missions, Chapel Credits and parked cars. Each player has their own, and progress saves on each player's own device as it does in single player. So when someone drives off in a parked golf cart, your copy of that cart is still in its parking spot.
 
-**Chat:** press `T` (or `/`, or 💬 on a phone, or **💬 Chat** in the pause menu), type, and press Enter; `Esc` closes it. A faint "Press T to chat" stays under the messages, and a red count on 💬 shows messages that came in while the box was closed. Bad words are masked with `****`: on your device before it's sent, again by the host, and again on every device before it's shown, so a modified copy of the game can't slip them through. The filter sees through caps, stretched letters (fuuuck), look-alike numbers and symbols (sh1t, @ss), accents and spaced-out letters, and short words only count as whole words so "class" and "assess" are fine. Player names go through the same filter. The word lists are in `src/filter.js` (ROT13-encoded so the file doesn't read like a wall of swearing). The host drops messages from anyone sending more than one every 0.7 seconds.
+**Playing with strangers:** anyone can join, so the game has a **Mute** button for each player in the pause menu (remembered on that device), a **Show chat** switch on the Multiplayer screen and **Turn chat off** in the pause menu, and the bad-word filter below.
 
-How it connects: the players' browsers talk straight to each other (WebRTC), through [PeerJS](https://peerjs.com). PeerJS's free public server only introduces the browsers to each other. If a network blocks direct connections (school and work Wi-Fi often do), a relay (TURN) server carries the traffic instead. PeerJS's own free relay is unreliable, so the game can use a free [Metered Open Relay](https://www.metered.ca/tools/openrelay/) account instead: put its app name and API key in `METERED_APP` and `METERED_KEY` at the top of `src/net.js`. That key is made to be used from web pages, and the free plan stops at 20 GB a month, so it can't run up a bill. Players in a room can see each other's IP addresses, the way they could in any direct connection, so share codes with people you know.
+**Chat:** press `T` (or `/`, or 💬 on a phone, or **💬 Chat** in the pause menu), type, and press Enter; `Esc` closes it. A faint "Press T to chat" stays under the messages, and a red count on 💬 shows messages that came in while the box was closed. Bad words are masked with `****`: on your device before it's sent, again by the hub, and again on every device before it's shown, so a modified copy of the game can't slip them through. The filter sees through caps, stretched letters (fuuuck), look-alike numbers and symbols (sh1t, @ss), accents and spaced-out letters, and short words only count as whole words so "class" and "assess" are fine. Player names go through the same filter. The word lists are in `src/filter.js` (ROT13-encoded so the file doesn't read like a wall of swearing). The hub (below) drops messages from anyone sending more than one every 0.7 seconds.
+
+How it connects: there's no game server. The players' browsers talk straight to each other (WebRTC), through [PeerJS](https://peerjs.com), whose free public server only introduces the browsers to each other.
+
+- **Rooms, behind the scenes.** One player's browser can only pass along so much, so players are grouped 8 to a room (room 1, room 2, ...), and one browser in each room is its **hub**: the others connect to it, and it passes each player's moves to the rest. Players never see rooms. **Play online** joins the first room with space; the first player into an empty room becomes its hub. While 8 or fewer are on, everyone is together. A player alone in a room looks for a room with players and space every 30 seconds, so players don't stay spread out as people leave. An invite link puts your friend in your room if it has space.
+- **When the hub leaves**, the player who's been in the room longest takes over and the others reconnect to them. Nobody loses anything (each player's game is their own); the other players just disappear for a few seconds. If a hub's tab is closed or loses its connection without saying goodbye, the others notice within about 7 seconds.
+- **Relays.** If a network blocks direct connections (school and work Wi-Fi often do), a relay (TURN) server carries the traffic instead. PeerJS's own free relay is unreliable, so the game uses a free [Metered Open Relay](https://www.metered.ca/tools/openrelay/) account: its app name and API key are `METERED_APP` and `METERED_KEY` at the top of `src/net.js`. That key is made to be used from web pages, and the free plan stops at 20 GB a month, so it can't run up a bill, but when it runs out, players on those networks can't connect until the next month. To make it last, players only send their position when they've moved (plus a heartbeat every 2 seconds), and players more than 150 m apart on campus get each other's position once a second instead of 10 times.
+- **Privacy.** Like any game that connects players directly, the hub can see the IP address of each player in its room (and they can see the hub's). The Multiplayer screen says so.
+- **Limits.** 12 rooms of 8, so up to 96 players at once. The room size and count are `ROOM_SIZE` and `ROOMS` in `src/net.js`. Changing how the players talk to each other means bumping `PROTOCOL` there, which also moves everyone to new room names, so an old cached copy of the game can't join the new one.
 
 ### Controls
 
@@ -108,7 +113,7 @@ How it connects: the players' browsers talk straight to each other (WebRTC), thr
   6. **Stadium Cleanse:** clear the imps out of Lou Herwaldt Stadium.
   7. **Quiet in the Library:** catch and shush the loud students on the King Hall lawn.
   8. **Showdown on Prayer Hill:** the final boss. Unlocks after 5 other missions.
-- **Share & earn:** **🎁 Share & earn** (title screen and pause menu) gives you a personal invite link. Sharing it is worth +50 Chapel Credits once a day; a brand-new player who starts from your link gets +100; and the first time a friend from your link plays in a multiplayer room with you, you both get +250 (once per friend). Room invite links carry your code too. Without the online service (below) this runs on the honor system (see `src/referral.js`). With it, every bonus is checked by the server and the panel shows a **🏆 Top inviters** leaderboard. Players still never make an account.
+- **Share & earn:** **🎁 Share & earn** (title screen and pause menu) gives you a personal invite link. Sharing it is worth +50 Chapel Credits once a day; a brand-new player who starts from your link gets +100; and the first time a friend from your link plays multiplayer with you, you both get +250 (once per friend). The **Invite a friend** link in the multiplayer pause menu carries your code too. Without the online service (below) this runs on the honor system (see `src/referral.js`). With it, every bonus is checked by the server and the panel shows a **🏆 Top inviters** leaderboard. Players still never make an account.
 - **Saves automatically.** Chapel Credits, finished missions, stats, your spot on campus, the car you're driving, the time of day, and your SIN level are all kept on your device. The game saves every few seconds and whenever you close or leave the page. Coming back shows **Continue**. A mission you were in the middle of starts over. Saves stay in that browser on that device, so private browsing or clearing site data erases them. Saves from before the real-campus map keep their credits and missions, but start you back at the spawn point.
 
 ## Verified invites and the leaderboard (optional, free, with Supabase)
@@ -153,7 +158,7 @@ To test multiplayer without the internet, run your own PeerJS server (`npx peer 
 index.html            page, HUD, menus, touch controls
 style.css             all styling
 src/main.js           boot + menu wiring, the multiplayer panel
-src/net.js            multiplayer: rooms, codes, sending positions, drawing the other players
+src/net.js            multiplayer: finding a room, the hub and its handoff, sending positions, drawing the other players
 src/game.js           game loop, camera, spawning, interactions, good deeds
 src/world.js          builds the campus (ground, roads, buildings, trees, hills)
 src/data/campus.js    campus layout, generated from OpenStreetMap (don't edit by hand)
@@ -179,7 +184,7 @@ src/profs.js          the professors and their office-hours lines
 src/sins.js           the sins, how many stars each is worth, and how many demons come at each level
 src/enemies.js        imps (and their brute and fire-thrower kinds), The Tempter, projectiles
 src/tutorial.js       the first-time tutorial
-src/chat.js           multiplayer chat box
+src/chat.js           multiplayer chat box, muting players, chat on/off
 src/filter.js         the bad-word filter for chat and player names
 src/referral.js       Share & earn: invite links and their bonuses
 src/online.js         the optional online service (Supabase): anonymous sign-in and calls to the database
