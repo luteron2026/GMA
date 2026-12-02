@@ -11,6 +11,24 @@ When GitHub Pages is on, the game is live at **https://luteron2026.github.io/GMA
 
 Runs in any modern browser on desktop and phone. There's nothing to install and no account.
 
+### Single player or multiplayer
+
+Pick **Single Player** on the title screen to play alone, or **Multiplayer** to play with friends:
+
+1. One person types their name and picks **Host a game**. They get a 5-character room code, and can copy an invite link that fills it in for their friends.
+2. Everyone else picks **Multiplayer**, types their name and the code, and presses **Join**.
+3. Up to 8 players share a room. You see each other walking and driving around campus, with each player's name over their head, a different shirt color for each player, and a colored dot for each one on the minimap. When someone goes inside a building they disappear from the map until they come back out.
+
+The room code, the list of players (and which building each one is in), a copy-invite-link button and **Leave room** are in the pause menu. The HUD shows the room and how many players are in it.
+
+What's shared and what isn't, for now:
+
+- **Shared:** where everyone is, on foot or in a vehicle.
+- **Not shared:** students, imps, missions, Chapel Credits and parked cars. Each player has their own, and progress saves on each player's own device as it does in single player. So when a friend drives off in a parked golf cart, your copy of that cart is still in its parking spot.
+- **The host keeps the room open.** If the host closes the game, the room closes and everyone else keeps playing solo.
+
+How it connects: the players' browsers talk straight to each other (WebRTC), through [PeerJS](https://peerjs.com). PeerJS's free public server only introduces the browsers to each other. If a network blocks direct connections (some school Wi-Fi and phone networks do), PeerJS's public relay server carries the traffic instead. Players in a room can see each other's IP addresses, the way they could in any direct connection, so share codes with people you know.
+
 ### Controls
 
 | Action | Keyboard / mouse | Phone |
@@ -87,12 +105,15 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000.
 
+To test multiplayer without the internet, run your own PeerJS server (`npx peer --port 9000`) and add `?signal=localhost:9000` to the game's address in each window.
+
 ## Project layout
 
 ```
 index.html            page, HUD, menus, touch controls
 style.css             all styling
-src/main.js           boot + menu wiring
+src/main.js           boot + menu wiring, the multiplayer panel
+src/net.js            multiplayer: rooms, codes, sending positions, drawing the other players
 src/game.js           game loop, camera, spawning, interactions, good deeds
 src/world.js          builds the campus (ground, roads, buildings, trees, hills)
 src/data/campus.js    campus layout, generated from OpenStreetMap (don't edit by hand)
@@ -120,6 +141,7 @@ src/hud.js            HUD + minimap
 src/input.js          keyboard + touch
 src/audio.js          synthesized sound effects (no audio files)
 vendor/three/         Three.js r170 (MIT)
+vendor/peerjs/        PeerJS 1.5.5 (MIT), loaded only when you pick Multiplayer
 tools/osm_to_campus.py  turns an OpenStreetMap export into src/data/campus.js
 tools/data/tmu.osm    the OpenStreetMap export of the campus
 tools/fetch_lidar.py  downloads the USGS LiDAR points around campus
@@ -179,6 +201,7 @@ python3 tools/naip_walks.py /tmp/walks src/data/walks.js
 ## Credits
 
 - Built with [Three.js](https://threejs.org) (MIT license, included in `vendor/three/`).
+- Multiplayer uses [PeerJS](https://peerjs.com) (MIT license, included in `vendor/peerjs/`) and its free public matchmaking and relay servers.
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License](https://opendatacommons.org/licenses/odbl/).
 - Terrain, trees and roof shapes: USGS 3D Elevation Program LiDAR, *CA_LosAngeles_1_B23* (public domain), via the [USGS LiDAR Public Dataset on AWS](https://registry.opendata.aws/usgs-lidar/).
 - Walks, plazas and open lawn: USDA NAIP aerial photography (public domain), via [The National Map](https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer).
