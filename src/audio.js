@@ -75,6 +75,12 @@ export class Audio {
   fail() { [392, 330, 262].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.2, i * 0.18)); }
   bump() { this.noise(0.12, 0.3, 300); }
   bell() { [0, 0.6, 1.2].forEach((w) => { this.tone(392, 1.2, 'sine', 0.25, w); this.tone(784, 0.8, 'sine', 0.08, w); }); }
+  bikeBell() { this.tone(2100, 0.25, 'sine', 0.18); this.tone(2100, 0.3, 'sine', 0.18, 0.14); }
+  jump() { this.tone(300, 0.14, 'triangle', 0.12, 0, 260); }
+  // A low, ominous sting when a sin draws the demons' attention
+  sin() { this.tone(110, 0.6, 'sawtooth', 0.12, 0, -40); this.tone(116, 0.6, 'sawtooth', 0.1); this.noise(0.4, 0.08, 400); }
+  repent() { [392, 494, 587, 784, 988].forEach((f, i) => this.tone(f, 0.6, 'sine', 0.14, i * 0.09)); }
+  chat() { this.tone(1046, 0.08, 'sine', 0.08); }
   imp() { this.tone(500 + Math.random() * 200, 0.18, 'square', 0.06, 0, 300); }
   horn() {
     // "Hallelujah horn": a bright major chord

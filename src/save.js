@@ -16,6 +16,9 @@ function fresh() {
     map: MAP_VERSION, pos: null, heading: Math.PI, vehicle: null,
     time: 8 * 3600, heat: 0, joy: 100,
     playTime: 0, savedAt: 0,
+    sins: 0, tutorialDone: false,
+    // Sharing (referral.js)
+    referredBy: null, welcomeClaimed: false, inviterMet: false, refFriends: [], shareDay: null, shares: 0,
   };
 }
 
@@ -51,6 +54,15 @@ export function loadSave() {
     s.joy = Math.min(100, Math.max(10, num(d.joy, 100)));
     s.playTime = Math.max(0, num(d.playTime, 0));
     s.savedAt = num(d.savedAt, 0);
+    s.sins = Math.max(0, num(d.sins, 0) | 0);
+    s.tutorialDone = !!d.tutorialDone;
+    const code = (v) => (typeof v === 'string' && /^[A-Z0-9]{8}$/.test(v) ? v : null);
+    s.referredBy = code(d.referredBy);
+    s.welcomeClaimed = !!d.welcomeClaimed;
+    s.inviterMet = !!d.inviterMet;
+    s.refFriends = Array.isArray(d.refFriends) ? d.refFriends.map(code).filter(Boolean).slice(0, 100) : [];
+    s.shareDay = typeof d.shareDay === 'string' ? d.shareDay.slice(0, 10) : null;
+    s.shares = Math.max(0, num(d.shares, 0) | 0);
   } catch { /* corrupted or blocked: start fresh */ }
   return s;
 }

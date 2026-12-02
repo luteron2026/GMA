@@ -1,4 +1,4 @@
-import { makePerson, animatePerson, setOutfit } from './models.js';
+import { makePerson, animatePerson, setOutfit, poseRider } from './models.js';
 import { clamp } from './physics.js';
 import { groundY } from './terrain.js';
 
@@ -20,7 +20,11 @@ export class Player {
     this.hurtCd = 0;
     this.sinceHurt = 10;
     this.radius = 0.45;
+    this.jumpH = 0; // height of a jump above the ground
+    this.vy = 0;
   }
+
+  get airborne() { return this.jumpH > 0.02; }
 
   get fx() { return Math.sin(this.heading); }
   get fz() { return Math.cos(this.heading); }
@@ -42,7 +46,13 @@ export class Player {
     if (this.vehicle) {
       const v = this.vehicle;
       this.x = v.x; this.z = v.z; this.heading = v.heading;
-      this.mesh.visible = false;
+      this.jumpH = 0; this.vy = 0;
+      if (v.spec.rider) {
+        // On a bike or scooter you're out in the open: ride it where everyone can see you
+        if (this.mesh.parent !== v.mesh) v.mesh.add(this.mesh);
+        this.mesh.visible = true;
+        poseRider(this.mesh, v.spec.rider, v.wheelSpin * 0.5);
+      } else this.mesh.visible = false;
       if (inp.wasPressed('throw') && !v.spec.air) this.horn(); // in the chopper Space climbs
       return;
     }
@@ -77,12 +87,37 @@ export class Player {
       }
     }
 
+    // Jump (Space / ⤴): about a meter up. Coming down on an imp stomps it.
+    if (inp.wasPressed('jump') && !this.airborne) {
+      this.vy = 6.6;
+      this.jumpH = 0.03;
+      g.audio.jump();
+      g.emit('jump');
+    }
+    if (this.airborne || this.vy > 0) {
+      this.vy -= 20 * dt;
+      this.jumpH += this.vy * dt;
+      if (this.jumpH <= 0) { this.jumpH = 0; this.vy = 0; this.land(); }
+    }
+
     this.phase += Math.abs(this.speed) * dt * 2.2;
-    animatePerson(this.mesh, this.phase, clamp(Math.abs(this.speed) / 5, 0, 1.2), { throwing: this.throwAnim > 0 });
-    this.mesh.position.set(this.x, groundY(this.x, this.z), this.z);
+    animatePerson(this.mesh, this.phase, clamp(Math.abs(this.speed) / 5, 0, 1.2), { throwing: this.throwAnim > 0, airborne: this.airborne });
+    this.mesh.position.set(this.x, groundY(this.x, this.z) + this.jumpH, this.z);
     this.mesh.rotation.y = this.heading;
 
-    if (inp.wasPressed('throw') && this.throwCd <= 0) this.throwBible();
+    if (inp.wasPressed('bible') && this.throwCd <= 0) this.throwBible();
+  }
+
+  land() {
+    const g = this.game;
+    for (const imp of g.imps) {
+      if (imp.dead || Math.hypot(imp.x - this.x, imp.z - this.z) > 1.4) continue;
+      if (imp.state === 'stunned') imp.banish(); else imp.stun(3);
+      this.vy = 4.5; this.jumpH = 0.03; // bounce off it
+      g.shake(0.15);
+      g.toast('👟 <b>Stomp!</b>');
+      break;
+    }
   }
 
   throwBible() {
@@ -103,8 +138,9 @@ export class Player {
       while (diff < -Math.PI) diff += Math.PI * 2;
       if (Math.abs(diff) < best) { best = Math.abs(diff); dir = a; bestD = d; }
     }
-    g.spawnBible(this.x + Math.sin(dir) * 0.6, this.z + Math.cos(dir) * 0.6, dir);
+    g.spawnBible(this.x + Math.sin(dir) * 0.6, this.z + Math.cos(dir) * 0.6, dir, this.jumpH);
     g.audio.throw();
+    g.emit('throw');
   }
 
   horn() {
@@ -117,8 +153,8 @@ export class Player {
     }
     if (v.hornCd > 0) return;
     v.hornCd = 4;
-    g.audio.horn();
-    g.hornWave(v.x, v.z);
+    if (v.spec.rider) g.audio.bikeBell(); else g.audio.horn();
+    g.hornWave(v.x, v.z, v.spec.rider ? '🔔 <b>Hallelujah Bell!</b>' : undefined);
     if (v.spec.tracks) { v.fireT = 0.4; g.shake(0.35); g.toast('💥 <b>Hallelujah Shell!</b> (blanks, praise God)'); }
   }
 
@@ -146,6 +182,19 @@ export class Player {
     if (!v) return;
     v.drivenByPlayer = false;
     this.vehicle = null;
+    if (this.mesh.parent !== this.game.scene) {
+      // Off the bike: back on your own two feet in the world
+      this.game.scene.add(this.mesh);
+      this.mesh.rotation.set(0, this.heading, 0);
+    }
+    if (v.spec.rider) {
+      // Hop off to the side of a bike; it stays on its kickstand
+      const sx = -v.fz, sz = v.fx;
+      for (const s of [1, -1]) {
+        const x = v.x + sx * s * 0.9, z = v.z + sz * s * 0.9;
+        if (!this.game.world.colliders.pointBlocked(x, z, 0.4)) { this.x = x; this.z = z; this.mesh.visible = true; this.mesh.position.set(x, groundY(x, z), z); return; }
+      }
+    }
     // Step out on the left side (or right if blocked)
     const side = [-v.fz, v.fx];
     for (const s of [1, -1]) {

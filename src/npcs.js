@@ -2,7 +2,7 @@ import { makePerson, randomLook, animatePerson, makeBubble } from './models.js';
 import { angleDiff } from './physics.js';
 import { groundY } from './terrain.js';
 
-// Friendly campus requests. Helping is a "good deed" and raises Divine Approval.
+// Friendly campus requests. Helping is a "good deed": Chapel Credits, and a star off your SIN level.
 export const NEEDS = [
   { ask: 'I dropped my textbooks!', thanks: 'Thanks! My Greek lexicon weighs more than my car.' },
   { ask: 'Pray for my finals?', thanks: 'Amen! Now I just have to actually study.' },
@@ -92,9 +92,42 @@ export class NPC {
     this.diveDir = [px * side, pz * side];
   }
 
+  // Knocked flat (hit by a car, or a Bible to the head). Gets back up after a few seconds.
+  // Mission characters just stagger, so a mission can't be broken this way.
+  knockDown(time = 4, fromX = this.x, fromZ = this.z) {
+    if (this.state === 'down') return false;
+    if (this.missionOwned || this.special) { this.dive(fromX, fromZ, 1, 0); return false; }
+    this.clearNeed();
+    this.state = 'down';
+    this.downT = time;
+    this.target = null;
+    // Fall away from whatever hit them
+    this.heading = Math.atan2(this.x - fromX, this.z - fromZ) + Math.PI;
+    this.mesh.rotation.order = 'YXZ';
+    return true;
+  }
+
   update(dt) {
     if (!this.visible) return;
     const g = this.game;
+    if (this.state === 'down') {
+      this.downT -= dt;
+      // Over on their back, then up again
+      const lie = this.downT > 0.6 ? 1 : Math.max(0, this.downT / 0.6);
+      this.mesh.rotation.x = -1.45 * Math.min(1, lie * 1.5);
+      animatePerson(this.mesh, 0, 0, { down: lie > 0.5 });
+      this.sync();
+      this.mesh.position.y += 0.12 * lie;
+      if (this.downT <= 0) { this.state = 'walk'; this.mesh.rotation.x = 0; this.idle = 1.5; }
+      return;
+    }
+    if (this.freezeT > 0) {
+      // Frozen in the headlights
+      this.freezeT -= dt;
+      animatePerson(this.mesh, 0, 0);
+      this.sync();
+      return;
+    }
     if (this.state === 'dive') {
       this.diveT -= dt;
       this.x += this.diveDir[0] * 9 * dt;
