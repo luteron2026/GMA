@@ -1,7 +1,7 @@
 # Grand Mustang Auto 🐎
 
 A free, fan-made parody open-world browser game set at The Master's University in Placerita Canyon (Santa Clarita, CA).
-It's a GTA-style game played backwards: instead of committing crimes, you do good deeds. Good deeds raise your **Divine Approval** ★, and the more good you do, the more imps come after you.
+It's a GTA-style game played backwards: you do good deeds instead of crimes. But sin still has consequences: knock someone down, ram a car or bonk a classmate with a Bible and your red **SIN** ★ level goes up, and like the police in GTA, the more stars you have, the more demons come after you.
 
 > Fan-made parody. Not affiliated with or endorsed by The Master's University or The Babylon Bee. All characters are fictional.
 
@@ -10,6 +10,10 @@ It's a GTA-style game played backwards: instead of committing crimes, you do goo
 When GitHub Pages is on, the game is live at **https://luteron2026.github.io/GMA/** (the URL follows the repo name, so it changes if you rename the repo).
 
 Runs in any modern browser on desktop and phone. There's nothing to install and no account.
+
+New players get a short **tutorial** (walk, sprint, jump, throw a Bible at a demon, help a student, hop on a bike, how sin works). It can be skipped, and replayed from the pause menu; finishing it the first time is worth 50 Chapel Credits.
+
+The pause menu has **Main menu**, which saves and goes back to the title screen (**Continue** picks up where you were; in a multiplayer room it leaves the room first).
 
 ### Single player or multiplayer
 
@@ -23,9 +27,11 @@ The room code, the list of players (and which building each one is in), a copy-i
 
 What's shared and what isn't, for now:
 
-- **Shared:** where everyone is, on foot or in a vehicle.
+- **Shared:** where everyone is, on foot (jumps included), riding a bike or scooter (you see them on it), or in a vehicle, and the room **chat**.
 - **Not shared:** students, imps, missions, Chapel Credits and parked cars. Each player has their own, and progress saves on each player's own device as it does in single player. So when a friend drives off in a parked golf cart, your copy of that cart is still in its parking spot.
 - **The host keeps the room open.** If the host closes the game, the room closes and everyone else keeps playing solo.
+
+**Chat:** press `T` (or `/`, or 💬 on a phone), type, and press Enter; `Esc` closes it. Bad words are masked with `****`: on your device before it's sent, again by the host, and again on every device before it's shown, so a modified copy of the game can't slip them through. The filter sees through caps, stretched letters (fuuuck), look-alike numbers and symbols (sh1t, @ss), accents and spaced-out letters, and short words only count as whole words so "class" and "assess" are fine. Player names go through the same filter. The word lists are in `src/filter.js` (ROT13-encoded so the file doesn't read like a wall of swearing). The host drops messages from anyone sending more than one every 0.7 seconds.
 
 How it connects: the players' browsers talk straight to each other (WebRTC), through [PeerJS](https://peerjs.com). PeerJS's free public server only introduces the browsers to each other. If a network blocks direct connections (school and work Wi-Fi often do), a relay (TURN) server carries the traffic instead. PeerJS's own free relay is unreliable, so the game can use a free [Metered Open Relay](https://www.metered.ca/tools/openrelay/) account instead: put its app name and API key in `METERED_APP` and `METERED_KEY` at the top of `src/net.js`. That key is made to be used from web pages, and the free plan stops at 20 GB a month, so it can't run up a bill. Players in a room can see each other's IP addresses, the way they could in any direct connection, so share codes with people you know.
 
@@ -33,9 +39,11 @@ How it connects: the players' browsers talk straight to each other (WebRTC), thr
 
 | Action | Keyboard / mouse | Phone |
 |---|---|---|
-| Walk / drive | `W` `A` `S` `D` or arrow keys | Left joystick |
-| Throw a Bible (on foot) · Hallelujah Horn (driving) | `Space` or click | 📖 |
-| Talk, help, borrow a car, get out, kick stunned imps | `E` | ✋ |
+| Walk / ride / drive | `W` `A` `S` `D` or arrow keys | Left joystick |
+| Jump (on foot) | `Space` | ⤴ |
+| Throw a Bible (on foot) | Click, `Q` or `J` | 📖 |
+| Hallelujah Horn (driving) · bike bell (riding) | `Space`, click, `Q` | 📖 |
+| Talk, help, talk to a professor, borrow a bike or car, get off, kick stunned demons, repent | `E` | ✋ |
 | Go into a building (blue ring at the door) · come back out | `E` | ✋ |
 | Sprint · handbrake | `Shift` | ⚡ |
 | Camera distance | `C` | 🎥 |
@@ -45,6 +53,7 @@ How it connects: the players' browsers talk straight to each other (WebRTC), thr
 | Beach volleyball: run · hit · aim · quit | `WASD` (run to the ring) · `Space` as it comes down (near the net on a high set it jumps and spikes) · `A`/`D` pick the line, `W` send it over, `S` dink · `E` | stick · 📖 · ✋ |
 | Soccer: run · shoot · pass · quit | `WASD` · hold and release `Space` to shoot (`A`/`D` aim), `Space` to tackle · `Shift` pass or call for it (hold to sprint) · `E` | stick · 📖 · ⚡ · ✋ |
 | Put every vehicle back where it started | 🔄 button, or **Reset vehicles** in the pause menu | 🔄 |
+| Chat (multiplayer) | `T` or `/` | 💬 |
 | Sound · pause | `M` · `Esc` | 🔊 · ⏸ |
 
 ## What's in it
@@ -66,7 +75,21 @@ How it connects: the players' browsers talk straight to each other (WebRTC), thr
 - **Trophy North:** the walk-up coffee window in the Stead Center's south wall on North Campus, under the big oak: a navy face with ORDER HERE and PICK UP HERE windows over a white counter ledge, a menu board, a timber shed canopy on braced posts, a black railing and a stone pillar lantern. Order a cold brew there too.
 - **The guard shack:** Campus Safety's tan board-and-batten booth at the entrance drive off Placerita, placed from the campus map's marker and the aerial photo, with its hip roof, sliding windows, AC unit, yellow-striped curb, the officer at the window (say hi) and the white Campus Safety golf cart.
 - **Made up for the game:** The interiors' floor plans (the photos show what's inside, not how the rooms fit together, so sizes and layouts are approximate), Prayer Hill's clearing and its rocks (the hill and its white cross are real: the knob above the Chancellor's House, where the trail crosses it, as seen from the main entrance), the stands behind home plate (squared up with the parking behind them), and the looks of buildings the Street View notes couldn't see (trees hide many dorms), which use the campus style.
-- **Good deeds:** Students with a **!** need help (dropped textbooks, lost lanyards, ring-by-spring plans). Students with a 🚗 want a ride across campus.
+- **Good deeds:** Students with a **!** need help (dropped textbooks, lost lanyards, ring-by-spring plans). Students with a 🚗 want a ride across campus. Each good deed earns Chapel Credits and knocks a star off your SIN level ("love covers a multitude of sins").
+- **Professors:** Eight made-up professors (Old Testament, Biology, Greek, History, Music, English, Theology, Business; five on phones and slower computers) walk their rounds between the academic buildings in blazers and glasses, carrying briefcases or stacks of books, with a name tag up close and a maroon dot on the minimap. Press E to chat: each has their own lines, and office hours are worth +5 Chapel Credits (once every minute and a half per professor).
+- **Bikes and scooters:** Campus bikes (with a wicker basket) and electric scooters stand outside the dorms and the busy buildings, and students ride them along the walks and service roads. You see the rider: pedaling on a bike, standing on a scooter, leaning into turns. Borrow one with E like a car (or ask a rider for theirs); Space rings the bell, which stuns demons nearby like the horn. On a bike you're out in the open, so demons hit you harder than in a car.
+- **Sin and demons (GTA's wanted level):** Sins raise your red **SIN** ★ level, worse sins more:
+
+  | Sin | Stars | Chapel Credits |
+  |---|---|---|
+  | Scaring a pedestrian (they dive out of the way of your car) | +½ | −5 |
+  | Ramming a car someone's driving | +1 | −10 |
+  | Hitting a classmate with a thrown Bible | +1 | −10 |
+  | Hitting a professor with a Bible | +2 | −20 |
+  | Knocking a classmate down with a car (come in fast and they may freeze in the headlights) | +2 | −25 |
+  | Knocking a professor down | +3 | −40 |
+
+  The more stars, the more demons hunt you (2, 4, 6, 8, then 11) and the faster they come. From 3 stars some are purple fire-throwers that keep their distance, and from 4 stars some are big brutes that shrug off the first hit. Go a while without sinning and get away from them and the stars blink and wear off. A good deed takes a star off, and pressing E at Placerita Bible Church or the cross on Prayer Hill clears them all. Fainting clears them too. Knocked-down people get back up after a few seconds. The numbers are in `src/sins.js`.
 - **Paved like the real thing:** Streets, drives, parking lots, walkways, the double yellow line, crosswalks, stall lines and the helipad are real geometry laid exactly on the LiDAR ground, so edges stay sharp up close. The concrete walks and plazas are traced from the USDA aerial photo (cross-checked with the LiDAR so roofs and tree crowns aren't mistaken for concrete), and every entrance has a short walk to the nearest one. Under the oaks, where the photo can't see the ground, walks are missing. Speed bumps are striped humps that follow the road. Solar panel carports shade the parking rows in the North Campus lot and along the dorm drive in front of C.W. Smith and Waldock, like the real ones (you can drive and park under them). Nose-in parking rows line both sides of the dorm drive, in front of C.W. Smith and Waldock and across from them by Sweazy and Dixon. Angled parking lines both sides of the one-way drive east of the MacArthur Center and its top by the Kinesiology Center, and runs herringbone along the drive south of Reese Field. OpenStreetMap doesn't have these rows, so they're placed where the LiDAR caught parked cars and the painted stall lines (in the laser intensity).
 - **Borrowing cars:** Golf carts, commuter sedans, the facilities truck, the outreach van, and Dean Placerita's golden cart. You get them by asking nicely.
 - **The tank, the chopper and the forklift:** An ROTC-surplus tank is parked on the North Campus lawn. Its tracks turn in place, nothing shoves it around, and the horn button fires a Hallelujah Shell (blanks). The Prayer Chopper sits on its own concrete pad on the lawn beside the Reese Center lot and really flies: climb, cruise over campus, and set it down anywhere, rooftops included, to get out (from a roof you climb down the ladder). The Trophy Coffee forklift steers with its back wheels and lifts a pallet of coffee sacks. The 🔄 button puts every vehicle back where it started.
@@ -75,7 +98,7 @@ How it connects: the players' browsers talk straight to each other (WebRTC), thr
 - **Pickleball and sand volleyball:** Four fenced pickleball courts at West Campus, with tall light poles in the fence line. Walk in through the gate and press E to play a campus regular, Pong style: slide side to side along your baseline, the ball comes off your paddle at an angle that depends on where it hits, bounces off the sidelines, and gets faster with every return. First to 7, win by 2. Two sand volleyball courts with nets sit next to them: walk onto the sand and press E for two-on-two beach volleyball with a teammate. Get to the ring (it shows where to stand to play the ball, and you're pulled the last step or two onto it) and press Space as the ball comes down: the press holds for a second, so you don't need perfect timing; the receiver passes, the partner sets and the receiver attacks, and near the net on a high set Space jumps and spikes. Steer hits with A/D, W and S. Rally scoring, first to 11, win by 2.
 - **Soccer:** The Intramural Sports Field has goals with nets, corner flags and painted lines. Walk onto it and press E for a four-a-side game (three outfield players and a keeper a side). Run with the ball to dribble, hold and release Space to shoot (A/D aims), Shift to pass to the open teammate or call for the ball, Space to tackle. Keepers make saves and parry shots, and the ball goes out for throw-ins, corners and goal kicks. First to 3 goals, or whoever leads after 5 minutes.
 - **From the air:** Green yards and backyard pools in the neighborhoods, and gray-green chaparral on the hills, like the aerial photos.
-- **Imps:** They show up as your Divine Approval rises. Throw Bibles to stun them, then hit them again, kick them, or drive into them. Your car's Hallelujah Horn stuns every imp nearby.
+- **Imps (demons):** They come when you sin (see above), and some missions bring their own. Throw Bibles to stun them, then hit them again, kick them, drive into them, or jump on them. Your car's Hallelujah Horn (or the bike bell) stuns every imp nearby.
 - **8 missions:**
   1. **The 9:10 Sprint:** run from Waldock Hall to chapel at the MacArthur Center before the doors close.
   2. **Apple Pie Night:** carry pies from the Mustang Grill to the Hotchyard. Every bump costs a pie.
@@ -85,7 +108,8 @@ How it connects: the players' browsers talk straight to each other (WebRTC), thr
   6. **Stadium Cleanse:** clear the imps out of Lou Herwaldt Stadium.
   7. **Quiet in the Library:** catch and shush the loud students on the King Hall lawn.
   8. **Showdown on Prayer Hill:** the final boss. Unlocks after 5 other missions.
-- **Saves automatically.** Chapel Credits, finished missions, stats, your spot on campus, the car you're driving, the time of day, and your stars are all kept on your device. The game saves every few seconds and whenever you close or leave the page. Coming back shows **Continue**. A mission you were in the middle of starts over. Saves stay in that browser on that device, so private browsing or clearing site data erases them. Saves from before the real-campus map keep their credits and missions, but start you back at the spawn point.
+- **Share & earn:** **🎁 Share & earn** (title screen and pause menu) gives you a personal invite link. Sharing it is worth +50 Chapel Credits once a day; a brand-new player who starts from your link gets +100; and the first time a friend from your link plays in a multiplayer room with you, you both get +250 (once per friend). Room invite links carry your code too. There's no server or account, so this runs on the honor system (see `src/referral.js`).
+- **Saves automatically.** Chapel Credits, finished missions, stats, your spot on campus, the car you're driving, the time of day, and your SIN level are all kept on your device. The game saves every few seconds and whenever you close or leave the page. Coming back shows **Continue**. A mission you were in the middle of starts over. Saves stay in that browser on that device, so private browsing or clearing site data erases them. Saves from before the real-campus map keep their credits and missions, but start you back at the spawn point.
 
 ## Publish it (free, with GitHub Pages)
 
@@ -132,10 +156,16 @@ src/interiors.js      the walk-in interiors (Trophy Coffee, Bross Court, Dunkin,
 src/shack.js          the Campus Safety guard shack at the entrance drive
 src/fireplace.js      the outdoor fireplace in Dixon's courtyard
 src/streetscape.js    builds streets, signs, poles and wires, fences, gates and props
-src/player.js         on-foot movement and Bible throwing
-src/vehicles.js       driving physics + AI traffic
+src/player.js         on-foot movement, jumping and Bible throwing
+src/vehicles.js       driving physics + AI traffic (cars, carts, bikes and scooters)
 src/npcs.js           students, their requests, and dialogue
-src/enemies.js        imps, The Tempter, projectiles
+src/profs.js          the professors and their office-hours lines
+src/sins.js           the sins, how many stars each is worth, and how many demons come at each level
+src/enemies.js        imps (and their brute and fire-thrower kinds), The Tempter, projectiles
+src/tutorial.js       the first-time tutorial
+src/chat.js           multiplayer chat box
+src/filter.js         the bad-word filter for chat and player names
+src/referral.js       Share & earn: invite links and their bonuses
 src/missions.js       all mission scripts
 src/hud.js            HUD + minimap
 src/input.js          keyboard + touch

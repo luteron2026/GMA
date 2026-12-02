@@ -15,6 +15,9 @@ import { groundY } from './terrain.js';
 import { Pickleball, Volleyball } from './sports.js';
 import { Soccer } from './soccer.js';
 import { Interior, INTERIORS } from './interiors.js';
+import { Professor, PROFS } from './profs.js';
+import { SINS, DEMONS_AT, SPAWN_EVERY } from './sins.js';
+import { Tutorial } from './tutorial.js';
 
 const BORROW_LINES = [
   'You shared Romans 12:13 ("practice hospitality"). The driver insists you borrow the car.',
@@ -27,12 +30,6 @@ const PARKED_LINES = [
   'The keys were in the cupholder with a note: "Love your neighbor. Borrow me."',
   'Unlocked, keys in the visor. Classic Placerita Canyon trust.',
   'A sticky note on the dash says: "Return by curfew."',
-];
-const NEAR_MISS = [
-  'Love thy neighbor. Brake for pedestrians!',
-  'That was close. Your RA felt it spiritually.',
-  'Students are not speed bumps!',
-  'Whoa! Watch the crosswalk, Mario Andretti.',
 ];
 const FAINT_LINES = [
   'You fainted. You woke up at the Health Center with a juice box.',
@@ -89,9 +86,12 @@ export class Game {
     this.camFar = false;
     this.spawnCd = 0;
     this.needCd = 2;
-    this.nearMissCd = 0;
     this.ride = null;
     this.net = null; // multiplayer room (net.js), when playing with friends
+    this.calmT = 99; // seconds since your last sin
+    this.sinCd = {};
+    this.tutorial = null;
+    this.listeners = [];
 
     const sp = this.world.places.spawn;
     this.player = new Player(this, sp[0], sp[1]);
@@ -255,6 +255,19 @@ export class Game {
     }
     const cartLanes = w.lanes.filter((l) => l.kind === 'cart').sort((a, b) => b.length - a.length);
     for (const lane of cartLanes.slice(0, this.lowSpec ? 3 : 6)) addTraffic('cart', lane, 0);
+    // Students on bikes and scooters, on the walks and the campus service roads
+    const rideLanes = [...w.lanes.filter((l) => l.kind === 'bike'), ...cartLanes.slice(6)].sort((a, b) => b.length - a.length);
+    rideLanes.slice(0, this.lowSpec ? 4 : 8).forEach((lane, i) => addTraffic(i % 3 === 2 ? 'scooter' : 'bike', lane, Math.floor(lane.pts.length / 2)));
+    // Parked bikes and scooters outside the dorms and the busy buildings, free to borrow
+    for (const [i, key] of ['hotchkiss', 'waldock', 'dixon', 'smith', 'library', 'grill', 'chapelDoor', 'reece', 'sweazy', 'slight', 'biblical', 'trophy'].entries()) {
+      const at = w.places[key];
+      if (!at || (this.lowSpec && i % 2)) continue;
+      const type = i % 3 === 1 ? 'scooter' : 'bike';
+      const [x, z] = w.randomOpenSpot(rng, at, 10, true);
+      const h = rng() * Math.PI * 2;
+      const [px, pz] = w.openVehicleSpot(x, z, h, VEHICLE_TYPES[type]);
+      this.spawnVehicle(type, px, pz, h);
+    }
     // Pedestrians around campus hot spots
     const spots = ['grill', 'library', 'reece', 'chapelDoor', 'waldock', 'smith', 'hotchkiss', 'dixon', 'slight', 'sweazy', 'quad', 'stadium',
       'gym', 'king', 'biblical', 'music', 'education', 'herwaldtLawn', 'northLawn', 'placeritos', 'westLot', 'eastLot', 'trophy'];
@@ -265,6 +278,12 @@ export class Game {
       const npc = new NPC(this, x, z);
       this.npcs.push(npc);
     }
+    // Professors on their rounds between the academic buildings
+    const academic = ['library', 'biblical', 'music', 'education', 'king', 'business', 'humanities', 'communication'];
+    PROFS.slice(0, this.lowSpec ? 5 : PROFS.length).forEach((def, i) => {
+      const [x, z] = w.randomOpenSpot(Math.random, w.places[academic[i % academic.length]], 15, true);
+      this.npcs.push(new Professor(this, x, z, def));
+    });
   }
 
   spawnVehicle(type, x, z, heading) {
@@ -308,6 +327,7 @@ export class Game {
     // Vehicles brought back from a save or left over from a mission (not part of the starting
     // lineup) go away; the current mission keeps the ones it handed out
     const keep = this.missions.active ? this.missions.active.vehicles : [];
+    if (this.tutorial) this.tutorial.forgetVehicles();
     for (const v of this.vehicles.filter((q) => q.fromSave || (q.missionSpawned && !keep.includes(q)))) this.removeVehicle(v);
     for (const v of this.vehicles) {
       v.speed = 0; v.steer = 0; v.climb = 0; v.alt = 0; v.y = undefined; v.fireT = 0; v.forksUp = false;
@@ -342,13 +362,56 @@ export class Game {
 
   // ---------- state ----------
 
+  // SIN level, 0-5 stars (GTA's wanted level, with demons for police)
   get stars() { return Math.min(5, Math.floor(this.heat)); }
 
-  addHeat(n) {
-    const before = this.stars;
-    this.heat = clamp(this.heat + n, 0, 5.99);
-    if (this.stars > before && this.stars >= 3 && before < 3) this.toast('😈 Your good works are drawing <b>spiritual opposition</b>...');
+  // Losing them: once you've gone a while without sinning and no demon is right on you,
+  // the stars blink and start to wear off
+  get evading() {
+    if (this.heat <= 0 || this.calmT < 12) return false;
+    const p = this.player;
+    return !this.imps.some((i) => !i.dead && !i.tag && i.state === 'chase' && Math.hypot(i.x - p.x, i.z - p.z) < 16);
   }
+
+  sin(kind) {
+    const s = SINS[kind];
+    if (!s || (this.sinCd[kind] || 0) > this.t || this.state !== 'play') return;
+    this.sinCd[kind] = this.t + s.cd;
+    const before = this.stars;
+    this.heat = clamp(this.heat + s.stars, 0, 5.99);
+    this.calmT = 0;
+    this.save.sins = (this.save.sins || 0) + 1;
+    if (s.credits) this.addCredits(-Math.min(s.credits, this.save.credits));
+    const line = s.lines[Math.floor(Math.random() * s.lines.length)];
+    this.toast(`😈 <b>${s.name}</b>${s.credits ? ` (−${s.credits})` : ''}. ${line}`, 'sin');
+    if (this.stars > before) {
+      this.audio.sin();
+      this.spawnCd = Math.min(this.spawnCd, 0.3); // they're coming
+      if (this.stars >= 3 && before < 3) this.hud.big('★'.repeat(this.stars), 'The demons are coming in force. Lose them, or repent.', 'red');
+      else if (before === 0) this.toast('Sin draws <b>demons</b>. The more stars, the more come after you. Lose them, do good, or repent at the church.');
+    }
+    this.emit('sin', kind);
+  }
+
+  // Clear every star at Placerita Bible Church or the cross on Prayer Hill
+  repent(where) {
+    this.heat = 0;
+    this.calmT = 99;
+    this.clearImps(false);
+    this.audio.repent();
+    this.hud.big('FORGIVEN', `You repented at ${where}. The demons scatter.`, 'gold');
+  }
+
+  updateWanted(dt) {
+    this.calmT += dt;
+    if (this.missions.noAmbient) return;
+    const had = this.stars;
+    if (this.evading) this.heat = Math.max(0, this.heat - dt / 9);
+    if (had > 0 && this.stars === 0) this.toast('😇 The demons lost track of you. Sin level clear.');
+  }
+
+  // Small event bus (the tutorial listens to it)
+  emit(name, data) { if (this.tutorial) this.tutorial.on(name, data); }
 
   addCredits(n) {
     this.save.credits = Math.max(0, this.save.credits + n);
@@ -413,7 +476,7 @@ export class Game {
     this.hud.lastCredits = -1;
   }
 
-  toast(t) { this.hud.toast(t); }
+  toast(t, cls) { this.hud.toast(t, cls); }
   shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); }
 
   clockText() {
@@ -436,13 +499,40 @@ export class Game {
     this.started = true;
     this.clock.getDelta();
     document.body.classList.add('playing');
-    if (hasProgress(this.save)) {
+    if (this.onStart) this.onStart(); // referral welcome bonus (main.js)
+    const s = this.save, brandNew = !s.pos && !s.deeds && !s.completed.length && !s.banished;
+    if (!s.tutorialDone && brandNew && !this.tutorial) {
+      this.startTutorial();
+    } else if (hasProgress(this.save)) {
       const n = this.missions.completedCount() + (this.save.completed.includes('boss') ? 1 : 0);
       setTimeout(() => this.toast(`Welcome back! <b>${this.save.credits.toLocaleString()}</b> Chapel Credits · ${n}/${this.missions.defs.length} missions done.`), 600);
     } else {
-      setTimeout(() => this.toast('Welcome to Placerita Canyon! Help students (<b>!</b>) to earn <b>Divine Approval</b>.'), 800);
-      setTimeout(() => this.toast('Yellow markers on the map are missions. Good deeds attract... opposition.'), 4500);
+      setTimeout(() => this.toast('Welcome to Placerita Canyon! Help students (<b>!</b>) to earn <b>Chapel Credits</b>.'), 800);
+      setTimeout(() => this.toast('Yellow markers on the map are missions. Sin draws demons, so mind the crosswalks.'), 4500);
     }
+  }
+
+  startTutorial() {
+    if (this.tutorial) this.tutorial.stop(false);
+    this.tutorial = new Tutorial(this);
+  }
+
+  // Pause menu → Main menu: wrap up whatever you're in the middle of, save, and go back to
+  // the title screen (Single Player picks up right where you were)
+  toTitle() {
+    if (this.state === 'title') return;
+    if (this.sport) this.endSport();
+    if (this.interior) this.leaveInterior();
+    if (this.missions.active) this.missions.active.fail('Back to the main menu.');
+    if (this.ride) this.endRide(false);
+    if (this.tutorial) this.tutorial.stop(false);
+    this.persist();
+    this.state = 'title';
+    this.audio.setEngine(0, false);
+    this.hud.setPrompt(null);
+    document.getElementById('pause').classList.remove('show');
+    document.body.classList.remove('playing');
+    document.getElementById('title').classList.add('show');
   }
 
   pause(on) {
@@ -487,8 +577,8 @@ export class Game {
 
   // ---------- spawning ----------
 
-  spawnBible(x, z, dir) { this.projectiles.push(new Projectile(this, 'bible', x, z, dir)); }
-  spawnFireball(x, z, dir) { this.projectiles.push(new Projectile(this, 'fire', x, z, dir)); }
+  spawnBible(x, z, dir, lift = 0) { this.projectiles.push(new Projectile(this, 'bible', x, z, dir, { lift })); }
+  spawnFireball(x, z, dir, dmg) { this.projectiles.push(new Projectile(this, 'fire', x, z, dir, { dmg })); }
 
   spawnImpsAround(cx, cz, n, radius, tag = null) {
     for (let i = 0; i < n; i++) {
@@ -509,29 +599,35 @@ export class Game {
     this.save.banished++;
     this.addCredits(10);
     this.missions.onImpBanished(imp);
+    this.emit('banish', imp);
   }
 
-  hornWave(x, z) {
+  hornWave(x, z, msg = '🎺 <b>Hallelujah Horn!</b>') {
     for (const e of this.allEnemies()) {
       if (e.dead) continue;
       if (Math.hypot(e.x - x, e.z - z) < 13) e.stun(3);
     }
-    this.toast('🎺 <b>Hallelujah Horn!</b>');
+    this.toast(msg);
   }
 
+  // Demons hunt you according to your SIN level: more of them, faster, and at three stars and
+  // up, fire-throwers and brutes among them
   ambientImps(dt) {
     if (this.missions.noAmbient) return;
-    const want = [0, 1, 3, 5, 7, 9][this.stars];
+    const st = this.stars;
+    const want = DEMONS_AT[st];
     const ambient = this.imps.filter((i) => !i.dead && !i.tag && i.state !== 'flee');
     this.spawnCd -= dt;
     if (ambient.length < want && this.spawnCd <= 0) {
-      this.spawnCd = 2.2 - this.stars * 0.25;
+      this.spawnCd = SPAWN_EVERY[st];
       const p = this.player;
       for (let k = 0; k < 10; k++) {
-        const a = Math.random() * Math.PI * 2, r = 32 + Math.random() * 18;
+        const a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 18;
         const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
         if (!this.world.inBounds(x, z, 3) || this.world.colliders.pointBlocked(x, z, 1)) continue;
-        this.imps.push(new Imp(this, x, z, { speed: 4.6 + this.stars * 0.3 }));
+        const roll = Math.random();
+        const kind = st >= 4 && roll < 0.25 ? 'brute' : st >= 3 && roll > 0.7 ? 'caster' : 'imp';
+        this.imps.push(new Imp(this, x, z, { speed: 4.6 + st * 0.35, kind }));
         break;
       }
     } else if (ambient.length > want) {
@@ -562,6 +658,12 @@ export class Game {
     }
     const mi = this.missions.interaction();
     if (mi) return mi;
+    // Repent: Placerita Bible Church, or the white cross on Prayer Hill
+    if (!p.vehicle && this.heat > 0) {
+      const ch = this.world.places.church, hill = this.world.places.hill;
+      if (ch && Math.hypot(ch[0] - p.x, ch[1] - p.z) < 9) return { text: `🙏 <b>Repent</b> at Placerita Bible Church (clears your ${'★'.repeat(Math.max(1, this.stars))})`, fn: () => this.repent('Placerita Bible Church') };
+      if (hill && Math.hypot(hill[0] - p.x, hill[1] - p.z) < 9) return { text: '✝️ <b>Repent</b> at the cross (clears your sin level)', fn: () => this.repent('the cross on Prayer Hill') };
+    }
     // Campus Safety at the guard shack window
     const sh = this.world.places.shack;
     if (!p.vehicle && sh && Math.hypot(sh[0] - p.x, sh[1] - p.z) < 2.6) {
@@ -618,6 +720,8 @@ export class Game {
     }
     const npc = this.nearestNPC(3, (n) => n.need && n.need.type === 'help');
     if (npc) return { text: `Help: "${npc.need.ask}"`, fn: () => this.helpNPC(npc) };
+    const prof = this.nearestNPC(2.6, (n) => n.isProf && n.state !== 'down');
+    if (prof) return { text: `🎓 Talk to <b>${prof.def.name}</b> (${prof.def.subject})`, fn: () => prof.talk() };
     const rider = this.nearestNPC(3, (n) => n.need && n.need.type === 'ride');
     if (rider) return { text: `"${rider.need.ask}" (get a car first)`, fn: () => this.toast('Find a vehicle, then come back to offer a ride.') };
     let best = null, bd = 4;
@@ -648,14 +752,15 @@ export class Game {
       const npc = new NPC(this, v.x + side[0] * 2.2, v.z + side[1] * 2.2, look);
       this.npcs.push(npc);
       npc.fromCar = true;
-      this.toast(BORROW_LINES[Math.floor(Math.random() * BORROW_LINES.length)]);
-      this.addHeat(0.25);
+      this.toast(v.spec.rider ? `"Sure, take my ${v.spec.rider}! I'll walk." ${v.spec.rider === 'bike' ? '🚲' : '🛴'}` : BORROW_LINES[Math.floor(Math.random() * BORROW_LINES.length)]);
     } else if (!v.everBorrowed) {
-      this.toast(PARKED_LINES[Math.floor(Math.random() * PARKED_LINES.length)]);
+      this.toast(v.spec.rider ? (v.spec.rider === 'bike' ? '🚲 Not locked. Somebody trusts Placerita Canyon. <b>Space</b> rings the bell.' : '🛴 Fully charged. <b>Space</b> rings the bell.')
+        : PARKED_LINES[Math.floor(Math.random() * PARKED_LINES.length)]);
     }
     v.everBorrowed = true;
     v.speed = 0;
     p.enter(v);
+    this.emit('enterVehicle', v);
     if (v.spec.air) this.toast(this.input.isTouch ? '🚁 Hold <b>📖</b> to climb, <b>⚡</b> to descend. Stick flies and turns.' : '🚁 Hold <b>Space</b> to climb, <b>Shift</b> to descend. <b>W/S</b> fly, <b>A/D</b> turn.');
     else if (v.spec.forklift) this.toast(this.input.isTouch ? '🏗️ The back wheels steer. <b>📖</b> raises and lowers the forks.' : '🏗️ The back wheels steer. <b>Space</b> raises and lowers the forks.');
     else if (v.spec.tracks) this.toast(this.input.isTouch ? '🪖 Tracks turn in place. <b>📖</b> fires a Hallelujah Shell.' : '🪖 Tracks turn in place. <b>Space</b> fires a Hallelujah Shell.');
@@ -724,8 +829,13 @@ export class Game {
   goodDeed(credits) {
     this.save.deeds++;
     this.addCredits(credits);
-    this.addHeat(0.7);
     this.audio.deed();
+    // "Love covers a multitude of sins" (1 Peter 4:8)
+    if (this.heat >= 1) {
+      this.heat = Math.max(0, this.heat - 1);
+      setTimeout(() => this.toast('💛 Love covers a multitude of sins (1 Peter 4:8). Sin level −1 ★'), 700);
+    }
+    this.emit('deed');
   }
 
   startRide(npc) {
@@ -769,6 +879,7 @@ export class Game {
       document.getElementById('btn-mute').textContent = m ? '🔇' : '🔊';
     }
     if (inp.wasPressed('pause') && (this.state === 'play' || this.state === 'pause' || this.state === 'sport' || this.state === 'inside')) this.pause(this.state !== 'pause');
+    if (inp.wasPressed('chat') && this.chat && this.net && this.state !== 'title') this.chat.open();
 
     if (this.state === 'play') this.update(dt);
     else if (this.state === 'sport') { this.sport.update(dt); this.updateWorldOnly(dt); this.fadeLabels(); }
@@ -802,7 +913,8 @@ export class Game {
     this.save.playTime += dt;
     this.autosaveT += dt;
     if (this.autosaveT > 5) { this.autosaveT = 0; this.persist(); }
-    if (!this.missions.active || !this.missions.active.def.noAmbient) this.heat = Math.max(0, this.heat - dt / 40);
+    this.updateWanted(dt);
+    if (this.tutorial) this.tutorial.update(dt);
 
     // Interaction
     const it = this.findInteraction();
@@ -831,7 +943,8 @@ export class Game {
 
     this.missions.update(dt);
     this.world.update(dt, this.t);
-    this.audio.setEngine(p.vehicle ? Math.abs(p.vehicle.speed) / p.vehicle.spec.maxSpeed : 0, !!p.vehicle);
+    const motor = p.vehicle && p.vehicle.type !== 'bike';
+    this.audio.setEngine(motor ? Math.abs(p.vehicle.speed) / p.vehicle.spec.maxSpeed * (p.vehicle.spec.rider ? 0.4 : 1) : 0, !!motor);
     this.updateCamera(dt);
     this.fadeLabels();
     this.updateSun();
@@ -845,7 +958,7 @@ export class Game {
     const withNeed = this.npcs.filter((n) => n.need && !n.missionOwned).length;
     const max = this.lowSpec ? 6 : 9;
     if (withNeed >= max) return;
-    const cands = this.npcs.filter((n) => !n.need && n.visible && !n.missionOwned && !n.fromCar);
+    const cands = this.npcs.filter((n) => !n.need && n.visible && !n.missionOwned && !n.fromCar && !n.isProf && n.state !== 'down');
     if (!cands.length) return;
     const npc = cands[Math.floor(Math.random() * cands.length)];
     // Don't pop a request right in front of the player
@@ -853,26 +966,37 @@ export class Game {
     npc.randomizeNeed();
   }
 
+  // People jump out of the way of traffic. Come at them too fast in a car and they can't:
+  // knocking someone down is a sin, and so is scaring them half to death.
   pedestrianSafety(dt) {
-    this.nearMissCd -= dt;
     for (const v of this.vehicles) {
       const sp = Math.abs(v.speed);
       if (sp < 3 || v.airborne) continue;
       for (const n of this.npcs) {
-        if (!n.visible || n.state === 'dive') continue;
+        if (!n.visible || n.state === 'dive' || n.state === 'down') continue;
         if (Math.abs(n.x - v.x) > 8 || Math.abs(n.z - v.z) > 8) continue;
         const dx = n.x - v.x, dz = n.z - v.z;
         const along = dx * v.fx + dz * v.fz;
         const side = Math.abs(dx * v.fz - dz * v.fx);
         const ahead = along * Math.sign(v.speed);
         if (side < v.spec.width / 2 + 0.7 && ahead > -v.spec.length / 2 && ahead < v.spec.length / 2 + sp * 0.35) {
-          n.dive(v.x, v.z, v.fx, v.fz);
-          if (v.drivenByPlayer && this.nearMissCd <= 0) {
-            this.nearMissCd = 3;
-            this.toast(NEAR_MISS[Math.floor(Math.random() * NEAR_MISS.length)]);
-            this.addCredits(-5);
-            this.heat = Math.max(0, this.heat - 0.3);
+          if (v.drivenByPlayer && sp > 9 && !v.spec.rider) {
+            const contact = side < v.spec.width / 2 + 0.35 && ahead < v.spec.length / 2 + 0.5;
+            if (contact && n.knockDown(4, v.x, v.z)) {
+              this.shake(0.35);
+              this.audio.bump();
+              this.sin(n.isProf ? 'hitProf' : 'hit');
+              continue;
+            }
+            if (n.freezeT > 0) continue;
+            // The faster you come, the likelier they freeze like a deer in the headlights
+            if (n.sawCar !== v || this.t - n.sawT > 2) {
+              n.sawCar = v; n.sawT = this.t;
+              if (!n.missionOwned && !n.special && Math.random() < clamp((sp - 9) / 12, 0, 0.8)) { n.freezeT = 1.2; continue; }
+            }
           }
+          n.dive(v.x, v.z, v.fx, v.fz);
+          if (v.drivenByPlayer && sp > 6) this.sin('scare');
         }
       }
     }
@@ -883,8 +1007,9 @@ export class Game {
     const v = p.vehicle;
     const speed = v ? Math.abs(v.speed) : Math.abs(p.speed);
     const far = this.camFar ? 1.6 : 1;
-    const dist = (v ? 9 + speed * 0.18 + v.spec.length * 0.4 : 6.5) * far;
-    const height = (v ? 4.2 + speed * 0.05 : 3.2) * far;
+    const two = v && v.spec.rider; // bikes and scooters: in close, like on foot
+    const dist = (v ? (two ? 5.5 + speed * 0.12 : 9 + speed * 0.18 + v.spec.length * 0.4) : 6.5) * far;
+    const height = (v ? (two ? 3 : 4.2) + speed * 0.05 : 3.2) * far;
     const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
     const tx = p.x - fx * dist, tz = p.z - fz * dist;
     const k = 1 - Math.exp(-dt * (v ? 4 : 6));

@@ -1,6 +1,8 @@
 import { Game } from './game.js';
 import { hasProgress, storageAvailable } from './save.js';
 import { Net, cleanName, cleanCode, escapeHTML } from './net.js';
+import { Chat } from './chat.js';
+import { refLink, rewardShare, shareBonusReady, noteIncoming, claimWelcome, meetPlayer, SHARE_BONUS } from './referral.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,10 +33,15 @@ function boot() {
       const done = s.completed.length;
       const mins = Math.round(s.playTime / 60);
       $('save-summary').innerHTML = `<b>${s.credits.toLocaleString()}</b> Chapel Credits · <b>${done}/${game.missions.defs.length}</b> missions · <b>${s.deeds}</b> good deeds${mins ? ` · ${mins} min played` : ''}`;
+      $('play').textContent = 'CONTINUE';
     } else {
       $('save-summary').textContent = '';
+      $('play').textContent = 'SINGLE PLAYER';
     }
   };
+  // Opened from a friend's invite link: remember who, for the welcome bonus
+  noteIncoming(game.save, hasProgress(game.save));
+  game.onStart = () => claimWelcome(game);
   showSaveInfo();
   if (!storageAvailable()) {
     $('save-warning').textContent = 'Heads up: this browser is blocking saving (private browsing?), so progress will be lost when you close the page.';
@@ -48,6 +55,7 @@ function boot() {
     }
   };
   $('play').addEventListener('click', begin);
+  game.chat = new Chat(game);
   setupMultiplayer(game, begin);
   $('new-game').addEventListener('click', () => {
     if (!confirm('Start over? This erases your Chapel Credits and finished missions.')) return;
@@ -63,6 +71,15 @@ function boot() {
     $('btn-mute').textContent = m ? '🔇' : '🔊';
   });
   $('abandon').addEventListener('click', () => { game.missions.abandon(); game.pause(false); });
+  $('to-menu').addEventListener('click', () => {
+    if (game.net && !confirm('Going to the main menu leaves the multiplayer room. Go anyway?')) return;
+    if (game.net) { game.net.leave(); game.net = null; }
+    game.toTitle();
+    if (game.chat) game.chat.refresh();
+    showSaveInfo();
+  });
+  $('tut-replay').addEventListener('click', () => { game.pause(false); game.startTutorial(); });
+  setupShare(game, showSaveInfo);
   $('reset-vehicles').addEventListener('click', () => { game.resetVehicles(); game.pause(false); });
   $('btn-vreset').addEventListener('click', () => game.resetVehicles());
   $('reset').addEventListener('click', () => {
@@ -122,6 +139,7 @@ function setupMultiplayer(game, begin) {
     const net = game.net;
     const badge = $('mp-badge');
     $('mp-pause').hidden = !net;
+    if (game.chat && game.chat.root.hidden === !!net) game.chat.refresh();
     if (!net) { badge.textContent = ''; return; }
     const n = net.count;
     badge.textContent = `👥 Room ${net.code} · ${n} player${n === 1 ? '' : 's'}`;
@@ -144,6 +162,13 @@ function setupMultiplayer(game, begin) {
       game.toast(msg);
       refresh();
     };
+    net.onChat = (name, color, text) => game.chat.add(name, color, text);
+    net.onMeet = (r) => {
+      const msg = meetPlayer(game, r);
+      if (msg) setTimeout(() => { game.toast(msg); game.audio.win(); }, 1200);
+    };
+    game.chat.refresh();
+    game.chat.system(`You're in room ${net.code}. Press ${game.input.isTouch ? '💬' : 'T'} to chat. Be kind: bad words get blocked.`);
     refresh();
   };
 
@@ -152,6 +177,7 @@ function setupMultiplayer(game, begin) {
     try {
       if (game.input.isTouch && navigator.share) await navigator.share({ title: 'Grand Mustang Auto', text: `Join my room: ${net.code}`, url: link });
       else { await navigator.clipboard.writeText(link); where('Invite link copied.'); }
+      if (shareBonusReady(game.save)) game.toast(rewardShare(game)); // inviting friends counts as sharing
     } catch (err) {
       if (err && err.name === 'AbortError') return; // closed the share sheet
       where(`Couldn't copy it. Send them this: ${link}`);
@@ -246,4 +272,43 @@ function setupMultiplayer(game, begin) {
     if (!nameEl.value) { say(`You're invited to room ${invited}. Type your name, then press Join.`); nameEl.focus(); }
     else say(`You're invited to room ${invited}. Press Join.`);
   }
+}
+
+// ---------- Share & earn: the personal invite link (referral.js) ----------
+
+function setupShare(game, showSaveInfo) {
+  const panel = $('share'), status = $('share-status');
+  let back = null; // the overlay to return to (title screen or pause menu)
+  const open = (from) => {
+    back = from;
+    from.classList.remove('show');
+    panel.classList.add('show');
+    $('share-link').value = refLink();
+    status.textContent = shareBonusReady(game.save) ? `Share it today for +${SHARE_BONUS} Chapel Credits.` : 'Today\'s share bonus is collected. Come back tomorrow for another!';
+    const s = game.save, n = (s.refFriends || []).length;
+    $('share-stats').textContent = `Shared ${s.shares || 0} time${s.shares === 1 ? '' : 's'} · ${n} friend${n === 1 ? '' : 's'} played with you from your link`;
+    $('share-go').textContent = navigator.share ? 'SHARE LINK' : 'COPY LINK';
+  };
+  $('share-open').addEventListener('click', () => open($('title')));
+  $('share-pause').addEventListener('click', () => open($('pause')));
+  $('share-back').addEventListener('click', () => {
+    panel.classList.remove('show');
+    if (back) back.classList.add('show');
+    if (back === $('title')) showSaveInfo();
+  });
+  $('share-link').addEventListener('focus', (e) => e.target.select());
+  $('share-go').addEventListener('click', async () => {
+    const link = refLink();
+    try {
+      if (navigator.share) await navigator.share({ title: 'Grand Mustang Auto', text: 'Come play Grand Mustang Auto with me: an open-world game of tactical kindness in Placerita Canyon.', url: link });
+      else await navigator.clipboard.writeText(link);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return; // closed the share sheet without sharing
+      $('share-link').select();
+      status.textContent = 'Couldn\'t copy automatically. The link is selected: copy it and send it to a friend.';
+      return;
+    }
+    status.innerHTML = (navigator.share ? '' : 'Link copied! ') + rewardShare(game).replace(/^Thanks for sharing! /, navigator.share ? 'Thanks for sharing! ' : '');
+    game.hud.lastCredits = -1;
+  });
 }

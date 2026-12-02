@@ -125,10 +125,18 @@ export class HUD {
       if (e.dead) continue;
       const [x, y, edge] = clampEdge(toMini(e.x, e.z));
       if (edge) continue;
-      ctx.fillStyle = '#e0241b';
-      ctx.beginPath(); ctx.arc(x, y, e.radius > 1 ? 6 : 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = e.kind === 'caster' ? '#a95ae0' : '#e0241b';
+      ctx.beginPath(); ctx.arc(x, y, e.radius > 2 ? 6 : e.radius > 0.8 ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
     }
-    for (const m of g.missions.blips()) {
+    // Professors: small maroon dots, so you can find office hours
+    ctx.fillStyle = '#7a1f2b'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+    for (const n of g.npcs) {
+      if (!n.isProf || !n.visible) continue;
+      const [x, y, edge] = clampEdge(toMini(n.x, n.z));
+      if (edge) continue;
+      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    for (const m of [...g.missions.blips(), ...(g.tutorial ? g.tutorial.blips().map((b) => ({ ...b, kind: 'target' })) : [])]) {
       const [x, y, edge] = clampEdge(toMini(m.x, m.z));
       ctx.fillStyle = m.color;
       ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2;
@@ -167,12 +175,15 @@ export class HUD {
     const g = this.game;
     const stars = g.stars;
     if (stars !== this.lastStars) {
+      if (stars > this.lastStars && this.lastStars >= 0) { this.starsEl.classList.remove('bump'); void this.starsEl.offsetWidth; this.starsEl.classList.add('bump'); }
       this.lastStars = stars;
       let html = '';
       for (let i = 0; i < 5; i++) html += `<span class="star ${i < stars ? 'on' : ''}">★</span>`;
       this.starsEl.innerHTML = html;
       this.starsEl.classList.toggle('pulse', stars > 0);
     }
+    // Stars blink while the demons are losing track of you, like GTA's
+    this.starsEl.classList.toggle('evading', g.evading);
     const c = Math.floor(g.save.credits);
     if (c !== this.lastCredits) {
       this.lastCredits = c;

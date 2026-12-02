@@ -1673,7 +1673,7 @@ export class Interior {
     p.mesh.position.set(this.x, 0, this.z);
     p.mesh.rotation.y = this.heading;
     if (p.joy < 100) p.joy = Math.min(100, p.joy + 3 * dt);
-    if (inp.wasPressed('throw')) g.toast(['📖 Indoors? Put the Bible down. Read it instead.', '📖 Not in here. There are no imps indoors (you checked).', '📖 Indoor Bible-throwing voice, please.'][Math.floor(Math.random() * 3)]);
+    if (inp.wasPressed('bible')) g.toast(['📖 Indoors? Put the Bible down. Read it instead.', '📖 Not in here. There are no imps indoors (you checked).', '📖 Indoor Bible-throwing voice, please.'][Math.floor(Math.random() * 3)]);
 
     for (const s of this.shots) this.updateShot(s, dt);
     for (const a of this.kit.anim) a(dt, g.t);

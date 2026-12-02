@@ -2,20 +2,29 @@ import { makeImp, makeBoss, makeBible, makeFireball } from './models.js';
 import { angleDiff } from './physics.js';
 import { groundY } from './terrain.js';
 
+// opts.kind: 'imp' (default), 'brute' (big, takes two hits to stun, hits harder) or
+// 'caster' (dark purple, keeps its distance and throws fireballs). The worse your SIN level,
+// the more brutes and casters come.
 export class Imp {
   constructor(game, x, z, opts = {}) {
     this.game = game;
-    this.mesh = makeImp();
+    this.kind = opts.kind || 'imp';
+    this.mesh = makeImp(this.kind === 'caster' ? 0x5b2a86 : this.kind === 'brute' ? 0x8e1410 : undefined);
+    if (this.kind === 'brute') this.mesh.scale.setScalar(1.55);
+    this.size = this.kind === 'brute' ? 1.55 : 1;
+    this.armor = this.kind === 'brute' ? 1 : 0;
+    this.castCd = 2 + Math.random() * 2;
+    this.bite = opts.gentle ? 3 : this.kind === 'brute' ? 14 : 9;
     game.scene.add(this.mesh);
     this.x = x; this.z = z;
     this.heading = 0;
-    this.radius = 0.6;
+    this.radius = 0.6 * this.size;
     this.state = 'chase';
     this.stunT = 0;
     this.attackCd = 0;
     this.dead = false;
     this.t = Math.random() * 10;
-    this.speed = opts.speed ?? 5.2;
+    this.speed = (opts.speed ?? 5.2) * (this.kind === 'brute' ? 0.85 : 1);
     this.tag = opts.tag || null;
     this.fadeT = 0;
     this.spawnT = 0.6;
@@ -24,6 +33,14 @@ export class Imp {
   stun(t = 4) {
     if (this.dead) return;
     if (this.state === 'stunned') { this.banish(); return; }
+    if (this.armor > 0) {
+      // Brutes shrug off the first hit
+      this.armor--;
+      this.game.audio.hit();
+      this.mesh.scale.setScalar(this.size * 0.85);
+      setTimeout(() => !this.dead && this.mesh.scale.setScalar(this.size), 120);
+      return;
+    }
     this.state = 'stunned';
     this.stunT = t;
     this.game.audio.hit();
@@ -46,14 +63,14 @@ export class Imp {
     this.t += dt;
     if (this.dead) {
       this.fadeT -= dt;
-      this.mesh.scale.setScalar(Math.max(0.01, this.fadeT * 2));
+      this.mesh.scale.setScalar(Math.max(0.01, this.fadeT * 2 * this.size));
       this.mesh.position.y += dt * 4;
       this.mesh.rotation.y += dt * 12;
       return this.fadeT > 0;
     }
     if (this.spawnT > 0) {
       this.spawnT -= dt;
-      this.mesh.scale.setScalar(1 - Math.max(0, this.spawnT) / 0.6);
+      this.mesh.scale.setScalar(this.size * (1 - Math.max(0, this.spawnT) / 0.6));
     }
     const p = g.player;
     const dx = p.x - this.x, dz = p.z - this.z;
@@ -75,29 +92,41 @@ export class Imp {
       if (d > 70) { this.banish(true); }
     } else {
       want = Math.atan2(dx, dz);
+      if (this.kind === 'caster') {
+        // Hang back and lob fireballs
+        if (d < 9) want += Math.PI;
+        else if (d < 16) speed = 0;
+        this.castCd -= dt;
+        if (this.castCd <= 0 && d < 24 && !(p.vehicle && p.vehicle.airborne)) {
+          this.castCd = 3.5 + Math.random() * 2;
+          g.spawnFireball(this.x, this.z, Math.atan2(dx, dz), 8);
+        }
+      }
     }
     this.heading += angleDiff(this.heading, want) * Math.min(1, dt * 6);
-    if (this.state !== 'flee' && d < 1.3) speed = 0;
+    if (this.state !== 'flee' && d < 1.3 * this.size) speed = 0;
     this.x += Math.sin(this.heading) * speed * dt;
     this.z += Math.cos(this.heading) * speed * dt;
     const r = g.world.colliders.resolve(this.x, this.z, this.radius);
     this.x = r.x; this.z = r.z;
 
     // Contact with the player (not while they're up in the chopper)
-    if (this.state === 'chase' && !(p.vehicle && p.vehicle.airborne)) {
+    // (and not while you're jumping over it)
+    if (this.state === 'chase' && !(p.vehicle && p.vehicle.airborne) && p.jumpH < 0.6) {
       const v = p.vehicle;
-      const reach = v ? v.spec.width / 2 + 1.1 : 1.5;
+      const reach = (v ? v.spec.width / 2 + 1.1 : 1.5) + (this.size - 1) * 0.6;
       if (v && Math.abs(v.speed) > 5 && this.hitsVehicle(v)) {
-        this.banish();
+        if (this.armor > 0 && !v.spec.heavy) { this.stun(); g.shake(0.3); } else this.banish();
         g.shake(0.2);
       } else if (d < reach && this.attackCd <= 0) {
         this.attackCd = 1.1;
-        p.hurt(v ? 5 : 9, null);
+        // Out in the open on a bike or scooter, you take the full hit
+        p.hurt(v && !v.spec.rider ? Math.ceil(this.bite * 0.55) : this.bite, null);
         g.audio.imp();
       }
     }
     // Hop + flap
-    const hop = Math.abs(Math.sin(this.t * 9)) * 0.35;
+    const hop = Math.abs(Math.sin(this.t * 9)) * 0.35 * this.size;
     this.mesh.position.set(this.x, groundY(this.x, this.z) + hop, this.z);
     this.mesh.rotation.y = this.heading;
     const parts = this.mesh.userData.parts;
@@ -243,13 +272,14 @@ export class Boss {
 }
 
 export class Projectile {
-  constructor(game, kind, x, z, dir) {
+  constructor(game, kind, x, z, dir, opts = {}) {
     this.game = game;
     this.kind = kind;
+    this.dmg = opts.dmg ?? 16;
     this.mesh = kind === 'bible' ? makeBible() : makeFireball();
     game.scene.add(this.mesh);
     this.x = x; this.z = z;
-    this.y = groundY(x, z) + (kind === 'bible' ? 1.4 : 2);
+    this.y = groundY(x, z) + (kind === 'bible' ? 1.4 + (opts.lift || 0) : 2);
     const sp = kind === 'bible' ? 24 : 13;
     this.vx = Math.sin(dir) * sp; this.vz = Math.cos(dir) * sp;
     this.vy = kind === 'bible' ? 2.5 : 0;
@@ -273,10 +303,22 @@ export class Projectile {
         if (e.dead) continue;
         if (Math.hypot(e.x - this.x, e.z - this.z) < e.radius + 0.5) { e.stun(); return false; }
       }
+      // Hitting a person with it is a sin
+      if (this.y - groundY(this.x, this.z) < 2.1) {
+        for (const n of g.npcs) {
+          if (!n.visible || n.state === 'down' || Math.abs(n.x - this.x) > 1 || Math.abs(n.z - this.z) > 1) continue;
+          if (Math.hypot(n.x - this.x, n.z - this.z) < 0.6) {
+            n.knockDown(2.5, this.x - this.vx, this.z - this.vz);
+            g.sin(n.isProf ? 'bonkProf' : 'bonk');
+            g.audio.hit();
+            return false;
+          }
+        }
+      }
     } else {
       const p = g.player;
       const high = p.vehicle && p.vehicle.airborne && p.vehicle.alt > 4; // flies over the chopper
-      if (!high && Math.hypot(p.x - this.x, p.z - this.z) < (p.vehicle ? 2 : 1)) { p.hurt(16, null); return false; }
+      if (!high && Math.hypot(p.x - this.x, p.z - this.z) < (p.vehicle ? 2 : 1)) { p.hurt(this.dmg, null); return false; }
     }
     return this.life > 0;
   }

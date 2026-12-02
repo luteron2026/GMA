@@ -102,6 +102,65 @@ export function animatePerson(g, phase, amount, opts = {}) {
   if (opts.sitting) {
     p.legL.rotation.x = p.legR.rotation.x = -1.4;
   }
+  if (opts.airborne) {
+    // Mid-jump: knees up, arms out
+    p.legL.rotation.x = -0.7; p.legR.rotation.x = -0.25;
+    p.armL.rotation.x = -0.9; if (!opts.throwing) p.armR.rotation.x = -0.9;
+  }
+  if (opts.down) {
+    // Knocked flat (the whole body is tipped over by the caller); limbs splayed
+    p.legL.rotation.x = 0.25; p.legR.rotation.x = -0.25;
+    p.armL.rotation.x = -2.8; p.armR.rotation.x = -2.6;
+  }
+}
+
+// A person riding a bike or scooter, placed on the vehicle (as a child of its mesh).
+// phase: the wheel spin, so the pedals go round as the bike rolls.
+export function poseRider(person, type, phase = 0) {
+  const p = person.userData.parts;
+  if (type === 'bike') {
+    person.position.set(0, 0.12, -0.2);
+    p.legL.rotation.x = -1.05 + Math.sin(phase) * 0.45;
+    p.legR.rotation.x = -1.05 - Math.sin(phase) * 0.45;
+    p.armL.rotation.x = p.armR.rotation.x = -1.15;
+  } else {
+    // Scooter: standing on the deck, one foot behind the other, hands on the bars
+    person.position.set(0, 0.17, -0.12);
+    p.legL.rotation.x = 0.12; p.legR.rotation.x = -0.12;
+    p.armL.rotation.x = p.armR.rotation.x = -1.0;
+  }
+  p.armL.rotation.z = 0.12; p.armR.rotation.z = -0.12;
+  person.rotation.set(0, 0, 0);
+}
+
+// Glasses, a blazer over a collared shirt, maybe a tie, and a briefcase or a stack of books:
+// a professor. (Added on top of an ordinary person.)
+export function dressProfessor(person, prof) {
+  const p = person.userData.parts;
+  const blazer = mat(prof.blazer), collar = mat(prof.shirtUnder || 0xf4f1e8);
+  p.torso.material = blazer;
+  p.armL.children[0].material = blazer;
+  p.armR.children[0].material = blazer;
+  // Shirt and tie showing in the open front of the blazer
+  part(G.box, collar, 0.2, 0.5, 0.02, 0, 1.3, 0.155, person, false);
+  if (prof.tie) part(G.box, mat(prof.tie), 0.07, 0.38, 0.02, 0, 1.3, 0.168, person, false);
+  // Glasses: two dark rims and a bridge
+  const rim = mat(0x1a1a1a);
+  for (const sx of [-1, 1]) {
+    part(G.box, rim, 0.11, 0.02, 0.02, sx * 0.08, 0.075, 0.172, p.head, false);
+    part(G.box, rim, 0.11, 0.02, 0.02, sx * 0.08, -0.005, 0.172, p.head, false);
+    part(G.box, rim, 0.02, 0.08, 0.02, sx * 0.08 + sx * 0.05, 0.035, 0.172, p.head, false);
+  }
+  part(G.box, rim, 0.05, 0.02, 0.02, 0, 0.06, 0.172, p.head, false);
+  if (prof.beard) part(G.box, mat(prof.hair), 0.3, 0.12, 0.06, 0, -0.14, 0.15, p.head, false);
+  // Carried in the left hand
+  if (prof.carry === 'books') {
+    const cols = [0x7a1f2b, 0x1f3a6e, 0x3f6e4a];
+    cols.forEach((c, i) => part(G.box, mat(c), 0.2, 0.06, 0.28, 0, -0.56 - i * 0.065, 0.12, p.armL, false));
+  } else {
+    part(G.box, mat(0x4a2e1a), 0.1, 0.3, 0.4, 0, -0.72, 0, p.armL);
+    part(G.box, mat(0xc9a227), 0.11, 0.03, 0.08, 0, -0.56, 0, p.armL, false);
+  }
 }
 
 // ---------- Vehicles ----------
@@ -138,6 +197,15 @@ export const VEHICLE_TYPES = {
     label: 'Trophy Coffee Forklift', maxSpeed: 6.5, accel: 3.5, brake: 10, turn: 2.4, width: 1.3, length: 2.6,
     colors: [0xf2b705], forklift: true, unique: true,
   },
+  // Two-wheelers: you can see who's riding (rider: how they sit on it)
+  bike: {
+    label: 'Campus Bike', maxSpeed: 9.5, accel: 5.5, brake: 12, turn: 2.6, width: 0.6, length: 1.75,
+    colors: [0x1f3a6e, 0xc9a227, 0x7a1f2b, 0x2d6f8f, 0x3f6e4a, 0xe8e2d0], rider: 'bike',
+  },
+  scooter: {
+    label: 'Electric Scooter', maxSpeed: 8.5, accel: 7, brake: 12, turn: 2.9, width: 0.5, length: 1.15,
+    colors: [0x1b1b1b, 0xf2f2f2, 0x2fa84f, 0xd8342b], rider: 'scooter',
+  },
   // Flies: Space climbs, Shift descends, W/S forward/back, A/D turn
   heli: {
     label: 'Prayer Chopper', maxSpeed: 32, accel: 9, brake: 10, turn: 1.4, width: 2.6, length: 8.5,
@@ -161,6 +229,8 @@ export function makeVehicle(type, color) {
   if (type === 'tank') return makeTank(g, body, dark, light);
   if (type === 'heli') return makeHeli(g, body, dark, glass, light, red);
   if (type === 'forklift') return makeForklift(g, body, dark, tire, light);
+  if (type === 'bike') return makeBike(g, body, dark, tire, light);
+  if (type === 'scooter') return makeScooter(g, body, dark, tire, light);
 
   if (type === 'cart' || type === 'deanCart') {
     part(G.box, body, W, 0.35, L, 0, 0.45, 0, g);
@@ -296,6 +366,73 @@ function makeForklift(g, body, dark, tire, light) {
   return g;
 }
 
+// A bicycle facing +z: thin wheels, a diamond frame in the body color, saddle, bars, basket
+function makeBike(g, body, dark, tire, light) {
+  const R = 0.34, wb = 1.05; // wheel radius, wheelbase
+  const steel = mat(0x9a9ea4), seat = mat(0x1c1c1c);
+  const thin = new THREE.CylinderGeometry(0.5, 0.5, 1, 6);
+  const tube = (x0, y0, z0, x1, y1, z1, m = body, r = 0.045) => {
+    const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+    const t = part(thin, m, r, len, r, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, g);
+    t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0).normalize());
+    return t;
+  };
+  const wheels = [];
+  for (const z of [-wb / 2, wb / 2]) {
+    const w = new THREE.Group();
+    w.position.set(0, R, z);
+    g.add(w);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(R - 0.03, 0.035, 6, 18).rotateY(Math.PI / 2), tire);
+    rim.castShadow = true;
+    w.add(rim);
+    for (let k = 0; k < 3; k++) { const sp = part(G.box, steel, 0.015, R * 1.9, 0.015, 0, 0, 0, w, false); sp.rotation.x = (k * Math.PI) / 3; }
+    wheels.push(w);
+  }
+  const rear = [0, R, -wb / 2], front = [0, R, wb / 2];
+  const bb = [0, 0.32, -0.05], seatTop = [0, 0.86, -0.25], head = [0, 0.86, 0.36];
+  tube(...rear, ...bb); tube(...rear, ...seatTop); tube(...bb, ...seatTop); tube(...bb, ...head); tube(...seatTop, ...head);
+  tube(...head, ...front, steel, 0.04); // fork
+  tube(0, 0.86, 0.36, 0, 1.04, 0.32, steel, 0.04); // stem
+  part(G.box, steel, 0.58, 0.035, 0.035, 0, 1.05, 0.3, g); // handlebar
+  for (const sx of [-1, 1]) part(G.box, seat, 0.05, 0.05, 0.1, sx * 0.27, 1.05, 0.3, g, false); // grips
+  part(G.box, seat, 0.16, 0.06, 0.28, 0, 0.93, -0.27, g); // saddle
+  tube(0, 0.86, -0.25, 0, 0.92, -0.26, steel, 0.03);
+  part(G.box, dark, 0.04, 0.04, 0.2, 0, 0.32, -0.05, g, false); // crank
+  // Wicker basket on the front, fenders
+  part(G.box, mat(0xb08a52), 0.3, 0.2, 0.24, 0, 0.98, 0.55, g);
+  part(G.box, light, 0.08, 0.06, 0.04, 0, 0.9, 0.68, g, false);
+  part(G.box, mat(0xb01818, { emissive: 0x400000 }), 0.06, 0.04, 0.03, 0, 0.75, -0.62, g, false);
+  g.userData.wheels = wheels;
+  g.userData.wheelR = R;
+  g.userData.twoWheel = true;
+  return g;
+}
+
+// A stand-up electric scooter facing +z: low deck, tall stem, T bar, little wheels
+function makeScooter(g, body, dark, tire, light) {
+  const R = 0.11, wb = 0.86;
+  const steel = mat(0x3d4044), grip = mat(0x1c1c1c);
+  part(G.box, body, 0.17, 0.06, 0.78, 0, 0.16, -0.02, g); // deck
+  part(G.box, grip, 0.15, 0.01, 0.6, 0, 0.195, -0.05, g, false); // grip tape
+  const stem = part(G.cyl, steel, 0.055, 1.02, 0.055, 0, 0.66, wb / 2 - 0.06, g);
+  stem.rotation.x = -0.12;
+  part(G.box, steel, 0.5, 0.035, 0.035, 0, 1.15, wb / 2 - 0.12, g); // bar
+  for (const sx of [-1, 1]) part(G.box, grip, 0.08, 0.045, 0.045, sx * 0.23, 1.15, wb / 2 - 0.12, g, false);
+  part(G.box, light, 0.06, 0.05, 0.04, 0, 1.0, wb / 2 - 0.05, g, false);
+  part(G.box, body, 0.12, 0.04, 0.2, 0, 0.26, -wb / 2 - 0.02, g); // rear fender / brake
+  part(G.box, mat(0xb01818, { emissive: 0x400000 }), 0.06, 0.03, 0.02, 0, 0.26, -wb / 2 - 0.13, g, false);
+  const wheels = [];
+  for (const z of [-wb / 2, wb / 2]) {
+    const w = part(G.wheel, tire, R * 2, R * 2, R * 2, 0, R, z, g);
+    w.scale.x = 0.2; // narrow
+    wheels.push(w);
+  }
+  g.userData.wheels = wheels;
+  g.userData.wheelR = R;
+  g.userData.twoWheel = true;
+  return g;
+}
+
 function makeHeli(g, body, dark, glass, light, red) {
   const white = mat(0xf2f2ee), gold = mat(0xc9a227);
   // Cabin, nose and engine housing
@@ -339,9 +476,9 @@ function makeHeli(g, body, dark, glass, light, red) {
 
 // ---------- Spiritual opposition ----------
 
-export function makeImp() {
+export function makeImp(color = 0xc4261d) {
   const g = new THREE.Group();
-  const red = mat(0xc4261d);
+  const red = mat(color);
   const dark = mat(0x5c0f0b);
   const eye = mat(0xffe14d, { emissive: 0xffaa00 });
   const body = part(G.sphere, red, 0.8, 0.9, 0.7, 0, 0.75, 0, g);

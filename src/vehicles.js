@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeVehicle, makePerson, randomLook, VEHICLE_TYPES, animatePerson } from './models.js';
+import { makeVehicle, makePerson, randomLook, VEHICLE_TYPES, animatePerson, poseRider } from './models.js';
 import { clamp, angleDiff } from './physics.js';
 import { groundY } from './terrain.js';
 
@@ -37,6 +37,13 @@ export class Vehicle {
   addDriver() {
     if (this.driver) return;
     const p = makePerson(randomLook());
+    if (this.spec.rider) {
+      // Bikes and scooters: the rider is right out in the open
+      poseRider(p, this.spec.rider, 0);
+      this.mesh.add(p);
+      this.driver = p;
+      return;
+    }
     p.scale.setScalar(0.95);
     const seatZ = this.type === 'cart' || this.type === 'deanCart' ? -0.25 : (this.type === 'truck' ? this.spec.length * 0.12 : 0);
     p.position.set(this.type === 'cart' || this.type === 'deanCart' ? -0.3 : -0.4, this.type === 'cart' || this.type === 'deanCart' ? -0.15 : -0.05, seatZ);
@@ -54,7 +61,8 @@ export class Vehicle {
   }
 
   setAI(lane, startIndex = 0) {
-    this.ai = { lane, idx: startIndex, cruise: lane.loop ? 9 + Math.random() * 2 : 13 + Math.random() * 3, wait: 0 };
+    const cruise = this.spec.rider ? 5 + Math.random() * 2 : lane.loop ? 9 + Math.random() * 2 : 13 + Math.random() * 3;
+    this.ai = { lane, idx: startIndex, cruise: Math.min(cruise, this.spec.maxSpeed * 0.85), wait: 0 };
     this.addDriver();
     const p = lane.pts[startIndex];
     const q = lane.pts[(startIndex + 1) % lane.pts.length];
@@ -350,9 +358,18 @@ export class Vehicle {
       if (ud0.rearSteer) ws[i].rotation.y = i % 2 === 0 ? this.steer * 0.7 : 0; // forklift: back wheels steer
       else ws[i].rotation.y = i % 2 === 1 && !ud0.noSteer ? -this.steer * 0.45 : 0;
     }
-    // Slight body lean in turns
-    this.mesh.rotation.z = tilt - (this.spec.tracks ? 0 : this.steer * clamp(this.speed / 25, -1, 1) * 0.05);
     const ud = this.mesh.userData;
+    if (ud.twoWheel) {
+      // Bikes and scooters lean into turns, and stand on the kickstand when parked
+      const ridden = this.drivenByPlayer || this.driver;
+      const lean = ridden ? this.steer * clamp(Math.abs(this.speed) / 6, 0, 1) * 0.32 : 0.14;
+      this.leanZ = (this.leanZ ?? lean) + (lean - (this.leanZ ?? lean)) * Math.min(1, dt * 6);
+      this.mesh.rotation.z = tilt + this.leanZ;
+      if (this.driver) poseRider(this.driver, this.spec.rider, this.wheelSpin * 0.5);
+    } else {
+      // Slight body lean in turns
+      this.mesh.rotation.z = tilt - (this.spec.tracks ? 0 : this.steer * clamp(this.speed / 25, -1, 1) * 0.05);
+    }
     if (ud.carriage) {
       // Forks glide toward their set height
       this.forkH = this.forkH || 0;
@@ -396,6 +413,8 @@ export function vehicleContacts(game) {
           const rel = Math.abs(a.speed - b.speed);
           if (rel > 2) {
             a.impact(rel, 0.5); b.impact(rel, 0.5);
+            // Ramming someone else's car (one with a driver) is a sin
+            if (rel > 6 && ((a.drivenByPlayer && b.driver) || (b.drivenByPlayer && a.driver))) game.sin('crash');
             if (!b.drivenByPlayer && !b.ai) b.speed += a.speed * 0.3;
             if (!a.drivenByPlayer && !a.ai) a.speed += b.speed * 0.3;
           }

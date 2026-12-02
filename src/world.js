@@ -1291,6 +1291,10 @@ export class World {
         if (pts.length < 2) continue;
         add(offsetPath(pts, 1.5), 'cart');
         add(offsetPath([...pts].reverse(), 1.5), 'cart');
+      } else if (r.kind === 'path') {
+        // Walkways: students ride bikes and scooters along them
+        add(offsetPath(r.wpts, 0.8), 'bike');
+        add(offsetPath([...r.wpts].reverse(), 0.8), 'bike');
       }
     }
   }

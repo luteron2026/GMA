@@ -434,9 +434,8 @@ export class Missions {
       const reward = Math.round((m.def.reward + (m.bonus || 0)) * (first ? 1 : 0.5));
       if (first) g.save.completed.push(m.def.id);
       g.addCredits(reward);
-      g.addHeat(1.2);
       g.audio.win();
-      g.hud.big('MISSION PASSED', `+${reward} Chapel Credits · Divine Approval ↑`, 'gold');
+      g.hud.big('MISSION PASSED', `+${reward} Chapel Credits`, 'gold');
       g.toast(text);
       const left = this.defs.find((d) => d.id === 'boss');
       if (first && m.def.id !== 'boss' && this.completedCount() === left.requires) {

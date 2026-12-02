@@ -7,17 +7,23 @@
 // the traffic instead: Metered's free Open Relay when it's set up below, else PeerJS's own.
 //
 // Each player still plays their own game: their own students, imps, missions and Chapel
-// Credits. Only where you are (on foot, in a vehicle, or inside a building) is shared.
+// Credits. Shared: where you are (on foot, jumping, on a bike, in a vehicle, or inside a
+// building) and the room chat. Chat goes through the host, which filters out bad words
+// (every player's game filters what it shows too, in case someone's game doesn't).
 
 import * as THREE from 'three';
-import { makePerson, makeLabel, makeVehicle, animatePerson, randomLook, VEHICLE_TYPES } from './models.js';
+import { makePerson, makeLabel, makeVehicle, animatePerson, poseRider, randomLook, VEHICLE_TYPES } from './models.js';
+import { cleanText } from './filter.js';
+import { cleanRef, myRefId } from './referral.js';
 import { mulberry32 } from './physics.js';
 import { groundY } from './terrain.js';
 
 const PREFIX = 'grand-mustang-auto-room-';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 const CODE_LEN = 5;
-const PROTOCOL = 1; // bump when messages change, so an old cached copy of the game can't join
+const PROTOCOL = 2; // bump when messages change, so an old cached copy of the game can't join
+export const CHAT_MAX = 120; // characters per chat message
+const CHAT_GAP = 700; // ms: the host drops chat from a player faster than this (spam)
 export const MAX_PLAYERS = 8;
 const SEND_EVERY = 0.1; // seconds between position updates
 const RENDER_DELAY = 120; // ms: draw others slightly in the past so motion stays smooth
@@ -76,7 +82,10 @@ async function peerOptions() {
 }
 
 export function cleanName(s) {
-  return String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+  return cleanText(String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16));
+}
+export function cleanChat(s) {
+  return cleanText(String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX));
 }
 export function cleanCode(s) {
   return String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LEN);
@@ -111,10 +120,12 @@ function friendlyError(err) {
 
 // Another player as you see them: a person with a name tag, or the vehicle they're driving
 class RemotePlayer {
-  constructor(net, id, name, slot) {
+  constructor(net, id, name, slot, info = {}) {
     this.net = net;
     this.id = id;
     this.name = name;
+    this.ref = cleanRef(info.ref);
+    this.by = cleanRef(info.by);
     this.root = new THREE.Group();
     const seed = [...(name + id)].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) | 0, 7);
     const look = randomLook(mulberry32(seed));
@@ -152,7 +163,7 @@ class RemotePlayer {
       m.rotation.order = 'YXZ';
       m.visible = false;
       const top = new THREE.Box3().setFromObject(m).max.y;
-      m.userData.labelY = top + 0.8;
+      m.userData.labelY = VEHICLE_TYPES[type].rider ? 2.65 : top + 0.8; // over the rider's head
       this.root.add(m);
       this.vehicles[key] = m;
     }
@@ -179,8 +190,17 @@ class RemotePlayer {
       this.vehicle = vm;
       if (vm) vm.visible = true;
     }
+    const rider = vm && VEHICLE_TYPES[s.v.k].rider;
+    if (rider) {
+      // On a bike or scooter: draw them riding it
+      if (this.person.parent !== vm) vm.add(this.person);
+      this.phase += (finite(s.sp) ? Math.abs(s.sp) : 0) * dt * 1.4;
+      poseRider(this.person, rider, this.phase);
+    } else if (this.person.parent !== this.root) {
+      this.root.add(this.person);
+    }
     if (vm) {
-      this.person.visible = false;
+      this.person.visible = !!rider;
       const av = a.v && a.v.k === s.v.k ? a.v : s.v, bv = b.v && b.v.k === s.v.k ? b.v : s.v;
       const y = finite(av.y) && finite(bv.y) ? av.y + (bv.y - av.y) * k : groundY(x, z);
       this.root.position.set(x, y, z);
@@ -190,11 +210,13 @@ class RemotePlayer {
       this.label.position.y = ud.labelY;
     } else {
       this.person.visible = true;
-      this.root.position.set(x, groundY(x, z), z);
-      this.person.rotation.y = h;
+      const ja = finite(a.j) ? a.j : 0, jb = finite(b.j) ? b.j : 0, jump = ja + (jb - ja) * k;
+      this.root.position.set(x, groundY(x, z) + jump, z);
+      this.person.position.set(0, 0, 0);
+      this.person.rotation.set(0, h, 0);
       const sp = finite(s.sp) ? Math.abs(s.sp) : 0;
       this.phase += sp * dt * 2.2;
-      animatePerson(this.person, this.phase, Math.min(1.2, sp / 5));
+      animatePerson(this.person, this.phase, Math.min(1.2, sp / 5), { airborne: jump > 0.05 });
       this.label.position.y = 2.45;
     }
   }
@@ -220,7 +242,12 @@ export class Net {
     this.closed = false;
     this.onChange = () => {};
     this.onClosed = () => {};
+    this.onChat = () => {}; // (name, color, text) when someone else says something
+    this.onMeet = () => {}; // (remote) when a player turns up, for the invite bonus
   }
+
+  // What we tell the room about ourselves, for the invite bonus (referral.js)
+  get refInfo() { return { ref: myRefId(), by: this.game.save.referredBy || '' }; }
 
   get count() { return this.remotes.size + 1; }
 
@@ -272,18 +299,27 @@ export class Net {
         id = 'p' + this.nextSlot;
         const slot = this.nextSlot++;
         const name = cleanName(msg.name) || 'Mustang';
-        this.conns.set(id, { conn, name, slot });
-        const players = [{ id: 'h', name: this.name, slot: 0 }];
-        for (const [pid, c] of this.conns) if (pid !== id) players.push({ id: pid, name: c.name, slot: c.slot });
+        const info = { ref: cleanRef(msg.ref), by: cleanRef(msg.by) };
+        this.conns.set(id, { conn, name, slot, info, lastChat: 0 });
+        const players = [{ id: 'h', name: this.name, slot: 0, ...this.refInfo }];
+        for (const [pid, c] of this.conns) if (pid !== id) players.push({ id: pid, name: c.name, slot: c.slot, ...c.info });
         conn.send({ t: 'welcome', v: PROTOCOL, id, players });
-        this.broadcast({ t: 'join', id, name, slot }, id);
-        this.addRemote(id, name, slot, true);
+        this.broadcast({ t: 'join', id, name, slot, ...info }, id);
+        this.addRemote(id, name, slot, true, info);
         return;
       }
       if (msg.t === 's') {
         const r = this.remotes.get(id);
         if (r) r.push(msg);
         this.broadcast({ ...msg, id }, id);
+      } else if (msg.t === 'c') {
+        const c = this.conns.get(id), now = performance.now();
+        if (!c || now - c.lastChat < CHAT_GAP) return;
+        c.lastChat = now;
+        const text = cleanChat(msg.text);
+        if (!text) return;
+        this.broadcast({ t: 'c', id, text }, id);
+        this.heardChat(id, text);
       }
     });
     const gone = () => {
@@ -331,24 +367,26 @@ export class Net {
       const conn = this.peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
       this.hostConn = conn;
       let opened = false;
-      conn.on('open', () => { opened = true; conn.send({ t: 'hello', v: PROTOCOL, name: this.name }); });
+      conn.on('open', () => { opened = true; conn.send({ t: 'hello', v: PROTOCOL, name: this.name, ...this.refInfo }); });
       // The connection between the two devices couldn't be made, even through the relay
       conn.on('error', (err) => { if (!done) { console.warn('multiplayer:', err.type, err); finish(BLOCKED); } });
       conn.on('data', (msg) => {
         if (!msg || typeof msg !== 'object') return;
         if (msg.t === 'welcome') {
           this.myId = msg.id;
-          for (const p of msg.players || []) this.addRemote(p.id, cleanName(p.name) || 'Mustang', p.slot | 0, false);
+          for (const p of msg.players || []) this.addRemote(p.id, cleanName(p.name) || 'Mustang', p.slot | 0, false, p);
           finish(null);
         } else if (msg.t === 'nope') {
           finish(msg.why === 'full' ? `That room is full (${MAX_PLAYERS} players).` : 'Your game is out of date. Reload the page and try again.');
         } else if (msg.t === 'join') {
-          this.addRemote(msg.id, cleanName(msg.name) || 'Mustang', msg.slot | 0, true);
+          this.addRemote(msg.id, cleanName(msg.name) || 'Mustang', msg.slot | 0, true, msg);
         } else if (msg.t === 'leave') {
           this.removeRemote(msg.id, true);
         } else if (msg.t === 's') {
           const r = this.remotes.get(msg.id);
           if (r) r.push(msg);
+        } else if (msg.t === 'c') {
+          this.heardChat(msg.id, cleanChat(msg.text));
         }
       });
       conn.on('close', () => {
@@ -362,11 +400,29 @@ export class Net {
 
   // ---------- players ----------
 
-  addRemote(id, name, slot, announce) {
+  addRemote(id, name, slot, announce, info) {
     if (this.remotes.has(id) || id === this.myId) return;
-    this.remotes.set(id, new RemotePlayer(this, id, name, slot));
+    const r = new RemotePlayer(this, id, name, slot, info);
+    this.remotes.set(id, r);
     if (announce) this.game.toast(`👋 <b>${escapeHTML(name)}</b> joined the room.`);
     this.onChange();
+    this.onMeet(r);
+  }
+
+  // ---------- chat ----------
+
+  sendChat(text) {
+    text = cleanChat(text);
+    if (!text || this.closed) return null;
+    if (this.isHost) this.broadcast({ t: 'c', id: 'h', text });
+    else if (this.hostConn && this.hostConn.open) { try { this.hostConn.send({ t: 'c', text }); } catch { return null; } }
+    return text;
+  }
+
+  heardChat(id, text) {
+    const r = this.remotes.get(id);
+    if (!r || !text) return;
+    this.onChat(r.name, r.color, text);
   }
 
   removeRemote(id, announce) {
@@ -389,7 +445,9 @@ export class Net {
       s.v = { k: v.type, c: v.color, y: +v.mesh.position.y.toFixed(2), rx: +v.mesh.rotation.x.toFixed(3), rz: +v.mesh.rotation.z.toFixed(3) };
     } else if (g.state === 'play') {
       s.sp = +p.speed.toFixed(2);
+      if (p.jumpH > 0.02) s.j = +p.jumpH.toFixed(2);
     }
+    if (v && v.spec.rider) s.sp = +v.speed.toFixed(2);
     if (g.sport) s.at = 'playing a game';
     return s;
   }
@@ -425,6 +483,7 @@ export class Net {
     u.search = '';
     u.hash = '';
     u.searchParams.set('room', this.code);
+    u.searchParams.set('ref', myRefId()); // a new player joining from it counts as your invite
     const sig = new URLSearchParams(location.search).get('signal');
     if (sig) u.searchParams.set('signal', sig);
     return u.toString();

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#1f3a6e">
-  <meta name="description" content="Grand Mustang Auto: a free, fan-made parody open-world browser game set in Placerita Canyon. Do good deeds, earn Divine Approval, and outrun the imps.">
+  <meta name="description" content="Grand Mustang Auto: a free, fan-made parody open-world browser game set in Placerita Canyon. Do good deeds, ride bikes, and outrun the demons your sins bring.">
   <title>Grand Mustang Auto</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐎</text></svg>">
   <link rel="stylesheet" href="style.css">
@@ -20,10 +20,15 @@
       <div class="joy"><span class="joy-label">JOY</span><div class="joy-bar"><div id="joy-fill"></div></div></div>
       <div id="objective"></div>
       <div id="timer"></div>
+      <div id="tutorial" hidden>
+        <div class="tut-head"><span id="tut-step"></span><button id="tut-skip" type="button">Skip tutorial</button></div>
+        <div id="tut-text"></div>
+        <button id="tut-next" class="btn small-btn" type="button" hidden>Next</button>
+      </div>
     </div>
     <div id="hud-tr">
       <div id="clock">8:00 AM</div>
-      <div class="approval-label">DIVINE APPROVAL</div>
+      <div class="approval-label sin-label">SIN</div>
       <div id="stars"></div>
       <div class="credits"><span id="credits">0</span> <small>Chapel Credits</small></div>
       <div id="vehicle"></div>
@@ -38,12 +43,18 @@
     <button id="btn-pause" class="corner-btn" aria-label="Pause">⏸</button>
     <button id="btn-mute" class="corner-btn" aria-label="Toggle sound">🔊</button>
     <button id="btn-vreset" class="corner-btn" aria-label="Reset vehicles" title="Put every vehicle back where it started">🔄</button>
+    <button id="btn-chat" class="corner-btn" aria-label="Chat" title="Chat (T)" hidden>💬</button>
+    <div id="chat" hidden>
+      <div id="chat-log" aria-live="polite"></div>
+      <form id="chat-form" hidden><input id="chat-input" autocomplete="off" spellcheck="true" enterkeyhint="send" placeholder="Say something nice… (Enter sends, Esc closes)"></form>
+    </div>
   </div>
 
   <div id="touch">
     <div id="joystick"><div class="knob"></div></div>
     <div id="buttons">
-      <button data-action="throw" class="tbtn big" aria-label="Throw Bible or horn">📖</button>
+      <button data-action="throw bible" class="tbtn big" aria-label="Throw Bible or horn">📖</button>
+      <button data-action="jump" class="tbtn jump" aria-label="Jump">⤴</button>
       <button data-action="action" class="tbtn" aria-label="Interact">✋</button>
       <button data-action="sprint" class="tbtn" aria-label="Sprint or handbrake">⚡</button>
       <button data-action="camera" class="tbtn small" aria-label="Camera">🎥</button>
@@ -58,24 +69,27 @@
         <div class="logo-bottom">AUTO</div>
       </div>
       <p class="tagline">An open-world game of <b>tactical kindness</b> in Placerita Canyon.</p>
-      <p class="tagline small">Do good deeds. Earn Divine Approval. Make it to chapel by 9:10.</p>
+      <p class="tagline small">Do good deeds. Mind the crosswalks: sin draws demons. Make it to chapel by 9:10.</p>
       <button id="play" class="btn primary">SINGLE PLAYER</button>
       <button id="mp-open" class="btn primary">MULTIPLAYER</button>
       <div id="save-summary"></div>
       <button id="new-game" class="btn small-btn">Start a new game</button>
+      <button id="share-open" class="btn small-btn share-btn">🎁 Share &amp; earn Chapel Credits</button>
       <p id="save-warning" class="small"></p>
       <div id="loading">Loading campus…</div>
       <details class="controls">
         <summary>How to play</summary>
         <div class="controls-grid">
-          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows</div><div>Walk &amp; drive</div>
-          <div><kbd>Space</kbd> / click</div><div>Throw a Bible (on foot) · Hallelujah Horn (driving)</div>
-          <div><kbd>E</kbd></div><div>Talk, help, borrow a car, get out, kick stunned imps</div>
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows</div><div>Walk, ride &amp; drive</div>
+          <div><kbd>Space</kbd></div><div>Jump (on foot) · horn or bike bell (riding or driving)</div>
+          <div>Click / <kbd>Q</kbd></div><div>Throw a Bible</div>
+          <div><kbd>E</kbd></div><div>Talk, help, borrow a bike or car, get off, kick stunned demons</div>
           <div><kbd>Shift</kbd></div><div>Sprint · handbrake</div>
+          <div><kbd>T</kbd></div><div>Chat (multiplayer)</div>
           <div><kbd>C</kbd> · <kbd>M</kbd> · <kbd>Esc</kbd></div><div>Camera · sound · pause</div>
         </div>
-        <p>On phones: left thumb steers, buttons on the right do the rest. Landscape works best.</p>
-        <p>Help students with a <b>!</b> bubble to earn <b>Divine Approval</b> ★. The more good you do, the more imps show up. Yellow markers are missions. Finish five to unlock the final showdown on Prayer Hill.</p>
+        <p>On phones: left thumb steers, buttons on the right do the rest (⤴ jumps, 📖 throws). Landscape works best.</p>
+        <p>Help students with a <b>!</b> bubble to earn Chapel Credits. <b>Sins</b> (knocking people down, ramming cars, bonking classmates with Bibles) raise your red <b>SIN ★</b> level, and the more stars, the more demons chase you. Lose them, do a good deed, or repent at Placerita Bible Church or the cross on Prayer Hill. Yellow markers are missions. Finish five to unlock the final showdown on Prayer Hill.</p>
       </details>
       <p class="disclaimer">A free, fan-made parody. Not affiliated with or endorsed by The Master's University or The Babylon Bee. All characters are fictional. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Terrain, trees and roofs from USGS 3DEP LiDAR.</p>
     </div>
@@ -87,7 +101,12 @@
       <button class="btn primary" id="resume">Resume</button>
       <button class="btn" id="reset-vehicles">Reset vehicles</button>
       <button class="btn" id="abandon">Abandon mission</button>
-      <button class="btn" id="reset">Reset progress</button>
+      <button class="btn" id="to-menu">Main menu</button>
+      <div class="pause-row">
+        <button class="btn small-btn" id="tut-replay">Tutorial</button>
+        <button class="btn small-btn share-btn" id="share-pause">🎁 Share &amp; earn</button>
+        <button class="btn small-btn" id="reset">Reset progress</button>
+      </div>
       <div id="mp-pause" hidden>
         <div id="mp-pause-code"></div>
         <ul id="mp-players"></ul>
@@ -121,6 +140,25 @@
       <p id="mp-status" role="status"></p>
       <button class="btn small-btn" id="mp-back">Back</button>
       <p class="small mp-note">Up to 8 players. You'll see each other walking and driving around campus, but everyone keeps their own missions, imps and Chapel Credits. Your phone or computer connects straight to the other players', so only share the code with people you know.</p>
+    </div>
+  </div>
+
+  <div id="share" class="overlay">
+    <div class="panel mp-panel">
+      <h2>Share &amp; earn</h2>
+      <p>Send friends your invite link and earn <b>Chapel Credits</b>:</p>
+      <ul class="share-list">
+        <li><b>+50</b> each day you share it</li>
+        <li><b>+100</b> for a new friend who starts from your link</li>
+        <li><b>+250</b> each for you and a friend from your link, the first time you play multiplayer together</li>
+      </ul>
+      <label class="mp-label" for="share-link">Your invite link</label>
+      <input id="share-link" class="mp-input share-input" readonly>
+      <button class="btn primary" id="share-go">SHARE LINK</button>
+      <p id="share-status" role="status"></p>
+      <p id="share-stats" class="small"></p>
+      <button class="btn small-btn" id="share-back">Back</button>
+      <p class="small mp-note">Progress is saved on each device and there's no account, so bonuses work on the honor system.</p>
     </div>
   </div>
 
