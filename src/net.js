@@ -1,15 +1,27 @@
-// Multiplayer: up to 8 players share a room and see each other walk and drive around campus.
+// Multiplayer: everyone who picks Multiplayer plays on the same online campus, and sees the
+// others walk and drive around.
 //
-// Browsers connect straight to each other (WebRTC) through PeerJS. The host's browser is the
-// hub: everyone else connects to it, and it passes each player's position on to the others.
+// Browsers connect straight to each other (WebRTC) through PeerJS. There's no game server:
+// one player's browser is the hub for a group of up to 8. Everyone else in the group connects
+// to it, and it passes each player's position on to the others. The groups have fixed names
+// (room 1, room 2, ...), so nobody needs a code: Multiplayer joins the first room with space,
+// and the first player into an empty room becomes its hub. Players never see the rooms; while
+// 8 or fewer are on, everyone is together. When the hub leaves, the player who's been there
+// longest takes over and the rest reconnect to them, so the room carries on. A player left
+// alone in a room looks for a room with players and space every 30 seconds, so players don't
+// stay spread out as people leave.
+//
 // PeerJS's free public server only introduces the browsers to each other. When a network
 // blocks direct connections (school and work Wi-Fi often do), a relay (TURN) server carries
 // the traffic instead: Metered's free Open Relay when it's set up below, else PeerJS's own.
+// To spend less of the relay's monthly allowance, players only send when they've moved (and a
+// heartbeat every 2 seconds), and players far apart on campus get each other's position once a
+// second instead of 10 times.
 //
 // Each player still plays their own game: their own students, imps, missions and Chapel
 // Credits. Shared: where you are (on foot, jumping, on a bike, in a vehicle, or inside a
-// building) and the room chat. Chat goes through the host, which filters out bad words
-// (every player's game filters what it shows too, in case someone's game doesn't).
+// building) and the chat. Chat goes through the hub, which filters out bad words (every
+// player's game filters what it shows too, in case someone's game doesn't).
 
 import * as THREE from 'three';
 import { makePerson, makeLabel, makeVehicle, animatePerson, poseRider, randomLook, VEHICLE_TYPES } from './models.js';
@@ -18,17 +30,24 @@ import { cleanRef, myRefId } from './referral.js';
 import { mulberry32 } from './physics.js';
 import { groundY } from './terrain.js';
 
-const PREFIX = 'grand-mustang-auto-room-';
-const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
-const CODE_LEN = 5;
-const PROTOCOL = 2; // bump when messages change, so an old cached copy of the game can't join
+const PROTOCOL = 3; // bump when messages change, so an old cached copy of the game can't join
+const PREFIX = `grand-mustang-auto-online-${PROTOCOL}-`; // + room number
+export const ROOM_SIZE = 8; // players per room: the hub's connection carries everyone's moves
+export const ROOMS = 12;
+const roomId = (n) => PREFIX + n;
 export const CHAT_MAX = 120; // characters per chat message
-const CHAT_GAP = 700; // ms: the host drops chat from a player faster than this (spam)
-export const MAX_PLAYERS = 8;
-const SEND_EVERY = 0.1; // seconds between position updates
+const CHAT_GAP = 700; // ms: the hub drops chat from a player faster than this (spam)
+const SEND_EVERY = 0.1; // seconds between position updates while moving
+const HEARTBEAT = 2000; // ms: send at least this often, even standing still or with the tab hidden
+const PING_EVERY = 2000; // ms: guests ping the hub, which answers at once even with its tab hidden
+const HUB_SILENT = 7000; // ms: no word from the hub this long means it's gone
+const GUEST_SILENT = 12000; // ms: the hub drops a player it hasn't heard from (not even a ping) this long
+const FAR = 150; // m: players farther apart than this get each other's position...
+const FAR_EVERY = 1000; // ms: ...this often
+const LONELY_CHECK = 30000; // ms: a hub alone in its room looks for players in the other rooms this often
 const RENDER_DELAY = 120; // ms: draw others slightly in the past so motion stays smooth
-const STALE_MS = 90000; // drop a player we haven't heard from in this long
-// Shirt colors for the other players, so friends are easy to tell apart (and from you, in navy)
+const STALE_MS = 30000; // drop a player we haven't heard from in this long
+// Shirt colors for the other players, so they're easy to tell apart (and from you, in navy)
 const SHIRTS = [0xd8342b, 0x2fa84f, 0xf08c1a, 0x8e44ad, 0x17a2b8, 0xe84393, 0xf1c40f, 0x6d4c41];
 
 // Relay servers for networks that block direct connections. From a free Metered account
@@ -38,7 +57,9 @@ const SHIRTS = [0xd8342b, 0x2fa84f, 0xf08c1a, 0x8e44ad, 0x17a2b8, 0xe84393, 0xf1
 const METERED_APP = 'gma';
 const METERED_KEY = 'd61ce1b2d0f185b4d9b6affee3d594362f11';
 const JOIN_TIMEOUT = 25000; // ms: going through a relay takes longer than a direct connection
-const BLOCKED = 'Couldn\'t connect to the host. One of your networks (school or work Wi-Fi often does this) is blocking connections between devices. Try again, or have one of you switch to phone data.';
+const BLOCKED = 'Couldn\'t connect to the other players. Your network (school or work Wi-Fi often does this) may be blocking connections between devices. Try again, or switch to phone data.';
+const OUTDATED = 'Your game is out of date. Reload the page and try again.';
+const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 
 let iceServers = null;
 async function relayServers() {
@@ -87,16 +108,12 @@ export function cleanName(s) {
 export function cleanChat(s) {
   return cleanText(String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX));
 }
-export function cleanCode(s) {
-  return String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LEN);
+export function cleanRoom(s) {
+  const n = parseInt(s, 10);
+  return n >= 1 && n <= ROOMS ? n : 0;
 }
 export function escapeHTML(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-function randomCode() {
-  let c = '';
-  for (let i = 0; i < CODE_LEN; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
-  return c;
 }
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 function angleLerp(a, b, t) {
@@ -108,7 +125,6 @@ function angleLerp(a, b, t) {
 
 function friendlyError(err) {
   switch (err && err.type) {
-    case 'peer-unavailable': return 'No room with that code. Check the code, and make sure the host is still in the game.';
     case 'browser-incompatible': return 'This browser can\'t do multiplayer. Try a recent Chrome, Safari, Edge or Firefox.';
     case 'network':
     case 'server-error':
@@ -124,7 +140,9 @@ class RemotePlayer {
     this.net = net;
     this.id = id;
     this.name = name;
+    this.slot = slot;
     this.ref = cleanRef(info.ref);
+    this.key = this.ref || 'name:' + name.toLowerCase(); // remembers who you muted
     this.by = cleanRef(info.by);
     this.root = new THREE.Group();
     const seed = [...(name + id)].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) | 0, 7);
@@ -230,20 +248,30 @@ export class Net {
   constructor(game, name) {
     this.game = game;
     this.name = cleanName(name) || 'Mustang';
-    this.peer = null;
+    this.room = 0; // which room we're in (players never see it)
+    this.hubPeer = null; // hub: our PeerJS peer, holding the room's name
+    this.guestPeer = null; // our PeerJS peer with a random name, for connecting to a hub
     this.isHost = false;
-    this.code = null;
     this.myId = null;
-    this.hostConn = null; // guest: the connection to the host
-    this.conns = new Map(); // host: id -> { conn, name, slot }
+    this.hostConn = null; // guest: the connection to the hub
+    this.heardHub = 0;
+    this.lastPing = 0;
+    this.conns = new Map(); // hub: id -> { conn, name, slot, info, lastChat, pos, fwd }
     this.remotes = new Map(); // id -> RemotePlayer
-    this.sendT = 0;
     this.nextSlot = 1;
+    this.sendT = 0;
+    this.lastSent = 0;
+    this.lastKey = '';
+    this.busy = false; // finding a room: at the start, or after the hub left
+    this.seeking = false; // alone in our room, looking for players in the others
+    this.lonelySince = 0;
     this.closed = false;
     this.onChange = () => {};
-    this.onClosed = () => {};
-    this.onChat = () => {}; // (name, color, text) when someone else says something
+    this.onClosed = () => {}; // (message) when we've lost the other players for good
+    this.onNotice = () => {}; // (message) something worth telling the player
+    this.onChat = () => {}; // (name, color, text, key) when someone else says something
     this.onMeet = () => {}; // (remote) when a player turns up, for the invite bonus
+    this.timer = setInterval(() => this.tick(), 1000);
   }
 
   // What we tell the room about ourselves, for the invite bonus (referral.js)
@@ -261,57 +289,272 @@ export class Net {
     });
   }
 
-  watchPeer() {
-    this.peer.on('error', (err) => { if (err.type !== 'peer-unavailable') console.warn('multiplayer:', err.type, err); });
-    // Lost the matchmaking server (not the players): reconnect so new friends can still join
-    this.peer.on('disconnected', () => { if (!this.closed) setTimeout(() => this.peer && !this.peer.destroyed && this.peer.reconnect(), 2000); });
+  watchPeer(peer) {
+    peer.on('error', (err) => { if (err.type !== 'peer-unavailable') console.warn('multiplayer:', err.type, err); });
+    // Lost the matchmaking server (not the players): reconnect so new players can still join
+    peer.on('disconnected', () => {
+      if (!this.closed) setTimeout(() => { if (!this.closed && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000);
+    });
   }
 
-  // ---------- host ----------
-
-  async host() {
-    for (let tries = 0; ; tries++) {
-      const code = randomCode();
-      try {
-        this.peer = await this.createPeer(PREFIX + code);
-        this.code = code;
-        break;
-      } catch (err) {
-        if (err.type === 'unavailable-id' && tries < 5) continue; // that code's taken: pick another
-        throw new Error(friendlyError(err));
-      }
+  async guest() {
+    if (!this.guestPeer || this.guestPeer.destroyed) {
+      let peer;
+      try { peer = await this.createPeer(null); } catch (err) { throw new Error(friendlyError(err)); }
+      if (this.closed) { peer.destroy(); this.checkOpen(); }
+      this.guestPeer = peer;
+      this.watchPeer(peer);
     }
+    return this.guestPeer;
+  }
+
+  checkOpen() { if (this.closed) throw new Error('Left multiplayer.'); }
+
+  // ---------- finding a room ----------
+
+  // Multiplayer: get into the first room with space. `hint` is the room a friend's invite
+  // link says they're in, tried first.
+  async start(hint = 0) {
+    this.busy = true;
+    try { await this.findRoom(cleanRoom(hint)); } finally { this.busy = false; }
+    this.onChange();
+  }
+
+  // Try the rooms in order. An empty one we take over as its hub (taking its name is the quick
+  // way to find out it's empty); then, if nobody's with us, we look for players in other rooms.
+  async findRoom(hint = 0, skip = 0) {
+    const order = hint ? [hint] : [];
+    for (let n = 1; n <= ROOMS; n++) if (n !== hint && n !== skip) order.push(n);
+    let unreachable = false;
+    for (const n of order) {
+      this.checkOpen();
+      if (await this.claim(n)) {
+        if (unreachable) this.onNotice('Some players couldn\'t be reached, so you may be on your own for a while. School and work Wi-Fi often block multiplayer; phone data usually works.');
+        await this.seekPlayers();
+        return;
+      }
+      const r = await this.tryJoin(n);
+      if (r === 'ok') return;
+      if (r === 'dead') unreachable = true;
+    }
+    throw new Error(unreachable ? BLOCKED : 'Multiplayer is full right now. Try again in a few minutes.');
+  }
+
+  // Is anyone room n's hub? Registering its name is the quick way to ask the matchmaking
+  // server (asking the hub itself takes 5 seconds to fail when there isn't one).
+  async occupied(n) {
+    let peer;
+    try {
+      peer = await this.createPeer(roomId(n));
+    } catch (err) {
+      if (err.type === 'unavailable-id') return true;
+      throw new Error(friendlyError(err));
+    }
+    peer.destroy();
+    return false;
+  }
+
+  // We're a hub with nobody in our room: join a room with players in it, if one has space. A
+  // lower room will do with anyone in it, a higher one only with two or more, so two players
+  // alone in their rooms don't swap places.
+  async seekPlayers() {
+    const from = this.room;
+    let emptyRun = 0;
+    try {
+      for (let n = 1; n <= ROOMS && emptyRun < 2; n++) {
+        if (n === from) continue;
+        if (this.closed || !this.isHost || this.conns.size) return false;
+        if (!(await this.occupied(n))) { if (n > from) emptyRun++; continue; }
+        emptyRun = 0;
+        if ((await this.tryJoin(n, n > from ? 2 : 1)) === 'ok') return true;
+      }
+    } catch { /* stay put */ } finally {
+      if (this.isHost && this.guestPeer) { this.guestPeer.destroy(); this.guestPeer = null; }
+    }
+    return false;
+  }
+
+  // Knock on room n's hub. Resolves 'ok' (we're in), 'full' (or fewer than `min` players),
+  // 'empty' (nobody's hub), 'dead' (no answer) or 'closed' (hung up, maybe because it's leaving).
+  async tryJoin(n, min = 0) {
+    const peer = await this.guest();
+    return new Promise((resolve, reject) => {
+      const conn = peer.connect(roomId(n), { reliable: true, serialization: 'json' });
+      let done = false;
+      const finish = (result, err) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        peer.off('error', onErr);
+        if (result !== 'ok') { try { conn.close(); } catch { /* never opened */ } }
+        if (err) reject(new Error(err)); else resolve(result);
+      };
+      const onErr = (err) => {
+        if (err.type !== 'peer-unavailable') finish(null, friendlyError(err));
+        else if (String(err.message).endsWith(roomId(n))) finish('empty');
+      };
+      peer.on('error', onErr);
+      const timer = setTimeout(() => finish('dead'), JOIN_TIMEOUT);
+      conn.on('open', () => conn.send({ t: 'hello', v: PROTOCOL, name: this.name, min, ...this.refInfo }));
+      // The connection between the two devices couldn't be made, even through the relay
+      conn.on('error', (err) => { if (!done) { console.warn('multiplayer:', err.type, err); finish('dead'); } });
+      conn.on('close', () => (done ? this.lostHub(conn) : finish('closed')));
+      conn.on('data', (msg) => {
+        if (!msg || typeof msg !== 'object') return;
+        if (!done) {
+          if (msg.t === 'welcome') {
+            // We left, or (moving down from an empty room) someone just joined ours
+            if (this.closed || (this.isHost && this.conns.size)) { finish('full'); return; }
+            this.becomeGuest(conn, n, msg);
+            finish('ok');
+          } else if (msg.t === 'nope') {
+            if (msg.why === 'version') finish(null, OUTDATED); else finish('full');
+          }
+          return;
+        }
+        if (conn === this.hostConn) this.fromHub(msg);
+      });
+    });
+  }
+
+  becomeGuest(conn, n, msg) {
+    if (this.hubPeer) this.dropHub();
+    this.isHost = false;
+    this.room = n;
+    this.hostConn = conn;
+    this.heardHub = performance.now();
+    this.myId = msg.id;
+    for (const p of msg.players || []) this.addRemote(p.id, cleanName(p.name) || 'Mustang', p.slot | 0, false, p);
+  }
+
+  // Become room n's hub. False if someone else already is.
+  async claim(n) {
+    let peer;
+    try {
+      peer = await this.createPeer(roomId(n));
+    } catch (err) {
+      if (err.type === 'unavailable-id') return false;
+      throw new Error(friendlyError(err));
+    }
+    if (this.closed) { peer.destroy(); this.checkOpen(); }
+    if (this.guestPeer) { this.guestPeer.destroy(); this.guestPeer = null; }
+    this.hubPeer = peer;
     this.isHost = true;
     this.myId = 'h';
-    this.watchPeer();
-    this.peer.on('connection', (conn) => this.acceptGuest(conn));
-    return this.code;
+    this.room = n;
+    this.hostConn = null;
+    this.nextSlot = 1;
+    this.lonelySince = performance.now();
+    this.watchPeer(peer);
+    peer.on('connection', (conn) => this.acceptGuest(conn));
+    return true;
   }
 
+  dropHub() {
+    for (const [id, c] of this.conns) { try { c.conn.close(); } catch { /* already closed */ } this.removeRemote(id, false); }
+    this.conns.clear();
+    const peer = this.hubPeer;
+    this.hubPeer = null;
+    if (peer && !peer.destroyed) peer.destroy();
+  }
+
+  // The hub left, or we lost our connection to it. The player who's been in the room longest
+  // takes over as hub; everyone else gives them a moment, then reconnects.
+  lostHub(conn) {
+    if (conn !== this.hostConn || this.closed) return;
+    this.hostConn = null;
+    const hub = this.remotes.get('h');
+    const mine = parseInt(String(this.myId).slice(1), 10) || 0;
+    const next = [...this.remotes.values()].every((r) => r.id === 'h' || r.slot > mine);
+    for (const id of [...this.remotes.keys()]) this.removeRemote(id, false);
+    if (hub) this.game.toast(`<b>${escapeHTML(hub.name)}</b> left.`);
+    this.reconnect(next);
+  }
+
+  async reconnect(next) {
+    if (this.busy || this.closed) return;
+    this.busy = true;
+    this.onChange();
+    const room = this.room;
+    try {
+      if (next) {
+        // Take over the room. Its name frees up once the matchmaking server notices the old hub is gone.
+        let skip = 0;
+        for (let i = 0; i < 4; i++) {
+          this.checkOpen();
+          if (await this.claim(room)) return;
+          const r = await this.tryJoin(room); // someone beat us to it
+          if (r === 'ok') return;
+          if (r === 'dead' || r === 'full') { skip = room; break; } // the old hub's name is stuck: use another room
+          await wait(800);
+        }
+        await this.findRoom(0, skip);
+      } else {
+        await wait(1500 + Math.random() * 1500);
+        await this.findRoom(room);
+      }
+    } catch (err) {
+      if (this.closed) return;
+      console.warn('multiplayer: reconnect failed', err);
+      this.leave(true);
+      this.onClosed('Lost the connection to the other players, so you\'re playing solo now. Pick Multiplayer again to rejoin.');
+    } finally {
+      this.busy = false;
+      this.onChange();
+    }
+  }
+
+  // Every so often, a hub alone in its room goes looking for other players
+  async seek() {
+    this.seeking = true;
+    try {
+      if (await this.seekPlayers()) {
+        const names = [...this.remotes.values()].map((r) => `<b>${escapeHTML(r.name)}</b>`);
+        if (names.length) this.onNotice(`👥 Found more players: ${names.join(', ')}.`);
+      }
+    } finally {
+      this.lonelySince = performance.now() - Math.random() * 5000; // so two lone players don't keep looking at the same moment
+      this.seeking = false;
+      this.onChange();
+    }
+  }
+
+  // ---------- hub ----------
+
   acceptGuest(conn) {
+    if (this.closed || !this.isHost) { conn.on('open', () => conn.close()); return; }
     let id = null;
     conn.on('data', (msg) => {
       if (!msg || typeof msg !== 'object') return;
       if (!id) {
         if (msg.t !== 'hello') return;
         if (msg.v !== PROTOCOL) { conn.send({ t: 'nope', why: 'version' }); setTimeout(() => conn.close(), 500); return; }
-        if (this.count >= MAX_PLAYERS) { conn.send({ t: 'nope', why: 'full' }); setTimeout(() => conn.close(), 500); return; }
+        if (this.count >= ROOM_SIZE || this.closed || !this.isHost) { conn.send({ t: 'nope', why: 'full' }); setTimeout(() => conn.close(), 500); return; }
+        // A player alone in another room, looking for a busier one
+        if (this.count < (msg.min | 0)) { conn.send({ t: 'nope', why: 'small' }); setTimeout(() => conn.close(), 500); return; }
         id = 'p' + this.nextSlot;
         const slot = this.nextSlot++;
         const name = cleanName(msg.name) || 'Mustang';
         const info = { ref: cleanRef(msg.ref), by: cleanRef(msg.by) };
-        this.conns.set(id, { conn, name, slot, info, lastChat: 0 });
+        this.conns.set(id, { conn, name, slot, info, lastChat: 0, pos: null, fwd: new Map(), drop: () => { gone(); try { conn.close(); } catch { /* already closed */ } } });
         const players = [{ id: 'h', name: this.name, slot: 0, ...this.refInfo }];
         for (const [pid, c] of this.conns) if (pid !== id) players.push({ id: pid, name: c.name, slot: c.slot, ...c.info });
         conn.send({ t: 'welcome', v: PROTOCOL, id, players });
         this.broadcast({ t: 'join', id, name, slot, ...info }, id);
         this.addRemote(id, name, slot, true, info);
+        this.lastKey = ''; // send the newcomer where we are right away
         return;
       }
-      if (msg.t === 's') {
+      if (msg.t === 'p') {
+        const r = this.remotes.get(id);
+        if (r) r.lastHeard = performance.now();
+        try { conn.send({ t: 'q' }); } catch { /* closing */ }
+      } else if (msg.t === 's') {
+        const c = this.conns.get(id);
+        if (c && finite(msg.x) && finite(msg.z)) c.pos = { x: msg.x, z: msg.z };
         const r = this.remotes.get(id);
         if (r) r.push(msg);
-        this.broadcast({ ...msg, id }, id);
+        this.relayState({ ...msg, id }, id);
       } else if (msg.t === 'c') {
         const c = this.conns.get(id), now = performance.now();
         if (!c || now - c.lastChat < CHAT_GAP) return;
@@ -325,6 +568,7 @@ export class Net {
     const gone = () => {
       if (!id || !this.conns.has(id)) return;
       this.conns.delete(id);
+      for (const c of this.conns.values()) c.fwd.delete(id);
       this.broadcast({ t: 'leave', id });
       this.removeRemote(id, true);
       id = null;
@@ -340,62 +584,32 @@ export class Net {
     }
   }
 
+  // Pass a position on. Players far apart get it once a second, to spare the relay.
+  relayState(s, from) {
+    const now = performance.now();
+    for (const [id, c] of this.conns) {
+      if (id === from || !c.conn.open) continue;
+      if (c.pos && Math.hypot(c.pos.x - s.x, c.pos.z - s.z) > FAR && now - (c.fwd.get(from) || 0) < FAR_EVERY) continue;
+      c.fwd.set(from, now);
+      try { c.conn.send(s); } catch { /* closing */ }
+    }
+  }
+
   // ---------- guest ----------
 
-  async join(code) {
-    code = cleanCode(code);
-    if (code.length !== CODE_LEN) throw new Error(`Room codes are ${CODE_LEN} letters and numbers.`);
-    try {
-      this.peer = await this.createPeer(null);
-    } catch (err) {
-      throw new Error(friendlyError(err));
+  fromHub(msg) {
+    this.heardHub = performance.now();
+    if (msg.t === 's') {
+      const r = this.remotes.get(msg.id);
+      if (r) r.push(msg);
+    } else if (msg.t === 'join') {
+      this.addRemote(msg.id, cleanName(msg.name) || 'Mustang', msg.slot | 0, true, msg);
+      this.lastKey = ''; // send the newcomer where we are right away
+    } else if (msg.t === 'leave') {
+      this.removeRemote(msg.id, true);
+    } else if (msg.t === 'c') {
+      this.heardChat(msg.id, cleanChat(msg.text));
     }
-    this.watchPeer();
-    this.code = code;
-    return new Promise((resolve, reject) => {
-      let done = false;
-      const finish = (err) => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        this.peer.off('error', onErr);
-        if (err) { this.leave(true); reject(new Error(err)); } else resolve();
-      };
-      const onErr = (err) => finish(friendlyError(err));
-      this.peer.on('error', onErr);
-      const timer = setTimeout(() => finish(BLOCKED), JOIN_TIMEOUT);
-      const conn = this.peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
-      this.hostConn = conn;
-      let opened = false;
-      conn.on('open', () => { opened = true; conn.send({ t: 'hello', v: PROTOCOL, name: this.name, ...this.refInfo }); });
-      // The connection between the two devices couldn't be made, even through the relay
-      conn.on('error', (err) => { if (!done) { console.warn('multiplayer:', err.type, err); finish(BLOCKED); } });
-      conn.on('data', (msg) => {
-        if (!msg || typeof msg !== 'object') return;
-        if (msg.t === 'welcome') {
-          this.myId = msg.id;
-          for (const p of msg.players || []) this.addRemote(p.id, cleanName(p.name) || 'Mustang', p.slot | 0, false, p);
-          finish(null);
-        } else if (msg.t === 'nope') {
-          finish(msg.why === 'full' ? `That room is full (${MAX_PLAYERS} players).` : 'Your game is out of date. Reload the page and try again.');
-        } else if (msg.t === 'join') {
-          this.addRemote(msg.id, cleanName(msg.name) || 'Mustang', msg.slot | 0, true, msg);
-        } else if (msg.t === 'leave') {
-          this.removeRemote(msg.id, true);
-        } else if (msg.t === 's') {
-          const r = this.remotes.get(msg.id);
-          if (r) r.push(msg);
-        } else if (msg.t === 'c') {
-          this.heardChat(msg.id, cleanChat(msg.text));
-        }
-      });
-      conn.on('close', () => {
-        if (!done) { finish(opened ? 'The room closed.' : BLOCKED); return; }
-        if (this.closed) return;
-        this.leave(true);
-        this.onClosed('The host left, so the room closed. You\'re playing solo now.');
-      });
-    });
   }
 
   // ---------- players ----------
@@ -404,25 +618,9 @@ export class Net {
     if (this.remotes.has(id) || id === this.myId) return;
     const r = new RemotePlayer(this, id, name, slot, info);
     this.remotes.set(id, r);
-    if (announce) this.game.toast(`👋 <b>${escapeHTML(name)}</b> joined the room.`);
+    if (announce) this.game.toast(`👋 <b>${escapeHTML(name)}</b> joined.`);
     this.onChange();
     this.onMeet(r);
-  }
-
-  // ---------- chat ----------
-
-  sendChat(text) {
-    text = cleanChat(text);
-    if (!text || this.closed) return null;
-    if (this.isHost) this.broadcast({ t: 'c', id: 'h', text });
-    else if (this.hostConn && this.hostConn.open) { try { this.hostConn.send({ t: 'c', text }); } catch { return null; } }
-    return text;
-  }
-
-  heardChat(id, text) {
-    const r = this.remotes.get(id);
-    if (!r || !text) return;
-    this.onChat(r.name, r.color, text);
   }
 
   removeRemote(id, announce) {
@@ -430,9 +628,28 @@ export class Net {
     if (!r) return;
     r.dispose();
     this.remotes.delete(id);
-    if (announce) this.game.toast(`<b>${escapeHTML(r.name)}</b> left the room.`);
+    if (announce) this.game.toast(`<b>${escapeHTML(r.name)}</b> left.`);
     this.onChange();
   }
+
+  // ---------- chat ----------
+
+  sendChat(text) {
+    text = cleanChat(text);
+    if (!text || this.closed || this.busy) return null;
+    if (this.isHost) this.broadcast({ t: 'c', id: 'h', text });
+    else if (this.hostConn && this.hostConn.open) { try { this.hostConn.send({ t: 'c', text }); } catch { return null; } }
+    else return null;
+    return text;
+  }
+
+  heardChat(id, text) {
+    const r = this.remotes.get(id);
+    if (!r || !text) return;
+    this.onChat(r.name, r.color, text, r.key);
+  }
+
+  // ---------- positions ----------
 
   // What everyone else needs to draw you
   myState() {
@@ -452,14 +669,23 @@ export class Net {
     return s;
   }
 
+  sendState(s) {
+    this.lastSent = performance.now();
+    if (this.isHost) this.relayState({ ...s, id: 'h' }, 'h');
+    else if (this.hostConn && this.hostConn.open) { try { this.hostConn.send(s); } catch { /* closing */ } }
+  }
+
   update(dt) {
     if (this.closed) return;
     this.sendT -= dt;
     if (this.sendT <= 0) {
       this.sendT = SEND_EVERY;
-      const s = this.myState();
-      if (this.isHost) this.broadcast({ ...s, id: 'h' });
-      else if (this.hostConn && this.hostConn.open) { try { this.hostConn.send(s); } catch { /* closing */ } }
+      // Only when something changed (plus a heartbeat), to spare the relay
+      const s = this.myState(), key = JSON.stringify(s);
+      if (key !== this.lastKey || performance.now() - this.lastSent > HEARTBEAT) {
+        this.lastKey = key;
+        this.sendState(s);
+      }
     }
     const now = performance.now();
     for (const r of [...this.remotes.values()]) {
@@ -472,18 +698,43 @@ export class Net {
     }
   }
 
+  // Once a second, on a timer, so it keeps going while the tab is hidden (update() doesn't)
+  tick() {
+    if (this.closed) return;
+    const now = performance.now();
+    if (now - this.lastSent > HEARTBEAT) this.sendState(this.myState());
+    if (this.busy || this.seeking) return;
+    if (!this.isHost && this.hostConn && this.hostConn.open && now - this.lastPing >= PING_EVERY) {
+      this.lastPing = now;
+      try { this.hostConn.send({ t: 'p' }); } catch { /* closing */ }
+    }
+    if (!this.isHost && this.hostConn && now - this.heardHub > HUB_SILENT) {
+      const conn = this.hostConn;
+      this.lostHub(conn);
+      try { conn.close(); } catch { /* already closed */ }
+    } else if (this.isHost) {
+      for (const [id, c] of [...this.conns]) {
+        const r = this.remotes.get(id);
+        if (r && now - r.lastHeard > GUEST_SILENT) c.drop(); // their tab closed without saying goodbye
+      }
+      if (this.conns.size) this.lonelySince = now;
+      else if (now - this.lonelySince > LONELY_CHECK) this.seek();
+    }
+  }
+
   players() {
-    const list = [{ name: this.name, you: true, color: '#1f3a6e', place: '' }];
-    for (const r of this.remotes.values()) list.push({ name: r.name, color: r.color, place: r.mode === 'in' ? r.place : (r.place || '') });
+    const list = [{ name: this.name, you: true, color: '#1f3a6e', place: '', key: '' }];
+    for (const r of this.remotes.values()) list.push({ name: r.name, color: r.color, place: r.place || '', key: r.key });
     return list;
   }
 
+  // An invite link that puts a friend in your room (and counts as your invite, for the bonus)
   inviteLink() {
     const u = new URL(location.href);
     u.search = '';
     u.hash = '';
-    u.searchParams.set('room', this.code);
-    u.searchParams.set('ref', myRefId()); // a new player joining from it counts as your invite
+    u.searchParams.set('online', String(this.room || 1));
+    u.searchParams.set('ref', myRefId());
     const sig = new URLSearchParams(location.search).get('signal');
     if (sig) u.searchParams.set('signal', sig);
     return u.toString();
@@ -492,15 +743,17 @@ export class Net {
   leave(quiet = false) {
     if (this.closed) return;
     this.closed = true;
+    clearInterval(this.timer);
     for (const id of [...this.remotes.keys()]) this.removeRemote(id, false);
-    try { if (this.hostConn) this.hostConn.close(); } catch { /* already closed */ }
-    for (const c of this.conns.values()) { try { c.conn.close(); } catch { /* already closed */ } }
-    this.conns.clear();
-    if (this.peer && !this.peer.destroyed) {
-      const peer = this.peer;
-      // Give the goodbye a moment to go out before tearing the connection down
-      setTimeout(() => peer.destroy(), quiet ? 0 : 300);
-    }
+    const conn = this.hostConn;
+    this.hostConn = null;
+    try { if (conn) conn.close(); } catch { /* already closed */ }
+    // Free the room's name right away, so the next hub can take it
+    this.dropHub();
+    const peer = this.guestPeer;
+    this.guestPeer = null;
+    // Give the goodbye a moment to go out before tearing the connection down
+    if (peer && !peer.destroyed) setTimeout(() => peer.destroy(), quiet ? 0 : 300);
     this.onChange();
   }
 }

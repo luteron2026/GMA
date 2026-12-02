@@ -87,7 +87,7 @@ export class Game {
     this.spawnCd = 0;
     this.needCd = 2;
     this.ride = null;
-    this.net = null; // multiplayer room (net.js), when playing with friends
+    this.net = null; // multiplayer (net.js), when playing online
     this.calmT = 99; // seconds since your last sin
     this.sinCd = {};
     this.tutorial = null;

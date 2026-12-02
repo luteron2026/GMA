@@ -247,22 +247,21 @@ body.touch #chat { bottom: calc(224px + var(--safe-b)); }
   -webkit-user-select: text; user-select: text; touch-action: manipulation;
 }
 .mp-input:focus { outline: none; border-color: var(--gold-bright); }
-.mp-input.code { font: 900 22px "Arial Black", Impact, sans-serif; letter-spacing: 4px; text-transform: uppercase; }
-.mp-or { margin: 14px 0 8px; font-size: 14px; opacity: .85; }
-.mp-join-row { display: flex; gap: 8px; align-items: stretch; }
-.mp-join-row .mp-input { flex: 1; min-width: 0; }
-.mp-join-row .btn { margin: 0; min-width: 0; }
-.mp-code-big { font: 900 48px "Arial Black", Impact, sans-serif; letter-spacing: 8px; color: var(--gold-bright); -webkit-user-select: text; user-select: text; }
+#mp-form .btn { display: block; margin: 12px auto 0; }
+.mp-check { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; cursor: pointer; }
+.mp-check input { width: 18px; height: 18px; accent-color: var(--gold-bright); }
 #mp-status { min-height: 1.2em; margin: 10px 0 0; font-size: 14px; }
 #mp-status.err { color: #ffb0a8; }
 .mp-note { margin-bottom: 0; }
 #mp-pause { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(201,162,39,.5); }
 #mp-pause-code { font-weight: bold; color: var(--gold-bright); }
-#mp-pause-code b { letter-spacing: 3px; }
 #mp-players { list-style: none; padding: 0; margin: 8px 0; font-size: 15px; text-align: left; display: inline-block; }
 #mp-players li { margin: 3px 0; }
 #mp-players .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; border: 1px solid #fff; }
 #mp-players .where { opacity: .7; font-size: 13px; }
+#mp-players .mute-btn { margin-left: 8px; padding: 1px 8px; font-size: 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.5); background: transparent; color: inherit; cursor: pointer; }
+#mp-players .mute-btn.on { background: #8a2a22; border-color: #ffb0a8; }
+#mp-players .muted-name { opacity: .55; }
 #save-summary { font-size: 14px; margin-top: 4px; text-shadow: 0 1px 3px #000; }
 #save-summary b { color: var(--gold-bright); }
 .btn.small-btn { min-width: 0; padding: 7px 16px; font-size: 13px; margin-top: 10px; opacity: .85; }
@@ -327,7 +326,6 @@ body.touch #chat { bottom: calc(224px + var(--safe-b)); }
   .mp-panel .btn { margin: 6px auto; padding: 8px 20px; }
   .mp-panel .btn.primary { font-size: 20px; }
   .mp-input { padding: 6px 10px; }
-  .mp-or { margin: 8px 0 6px; }
   .mp-note { font-size: 11px; }
   #hud-tl { width: 36vw; }
   #toasts { width: 35vw; left: 56%; }

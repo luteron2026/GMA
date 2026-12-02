@@ -1,12 +1,21 @@
-// Room chat for multiplayer. T (or /, or the 💬 button) opens the box, Enter sends, Esc
-// closes. Bad words are masked before a message leaves your device, again by the host, and
-// again before it's shown, so a modified copy of the game can't sneak them through.
+// Chat for multiplayer. T (or /, or the 💬 button) opens the box, Enter sends, Esc closes.
+// Bad words are masked before a message leaves your device, again by the hub, and again
+// before it's shown, so a modified copy of the game can't sneak them through. Multiplayer is
+// open to everyone, so you can mute a player (remembered on this device) or turn chat off.
 
 import { cleanChat, escapeHTML, CHAT_MAX } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 const SEND_GAP = 900; // ms between your own messages
 const FADE_AFTER = 12000; // ms a line stays up while the box is closed
+const OFF_KEY = 'gma-chat-off';
+const MUTED_KEY = 'gma-muted';
+const MUTED_MAX = 200;
+
+function load(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
+}
+function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage blocked */ } }
 
 export class Chat {
   constructor(game) {
@@ -23,6 +32,9 @@ export class Chat {
     this.input.maxLength = CHAT_MAX;
     this.lastSent = 0;
     this.isOpen = false;
+    this.enabled = !load(OFF_KEY, false);
+    const muted = load(MUTED_KEY, []);
+    this.muted = new Set(Array.isArray(muted) ? muted.filter((k) => typeof k === 'string') : []);
     this.form.addEventListener('submit', (e) => { e.preventDefault(); this.send(); });
     this.input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); this.close(); }
@@ -33,16 +45,42 @@ export class Chat {
     setInterval(() => this.fade(), 1000);
   }
 
-  // Shown only while you're in a room
+  // Shown only while you're playing multiplayer, with chat on
   refresh() {
-    const on = !!this.game.net;
+    const on = !!this.game.net && this.enabled;
     this.root.hidden = !on;
     this.btn.hidden = !on;
-    if (!on) { this.close(); this.log.textContent = ''; this.setUnread(0); }
+    if (!on) { this.close(); this.setUnread(0); }
+    if (!this.game.net) this.log.textContent = '';
+  }
+
+  setEnabled(on) {
+    this.enabled = !!on;
+    store(OFF_KEY, !this.enabled);
+    if (!this.enabled) this.log.textContent = '';
+    this.refresh();
+  }
+
+  isMuted(key) { return !!key && this.muted.has(key); }
+
+  toggleMute(key) {
+    if (!key) return false;
+    if (this.muted.has(key)) this.muted.delete(key);
+    else {
+      this.muted.add(key);
+      while (this.muted.size > MUTED_MAX) this.muted.delete(this.muted.values().next().value);
+    }
+    store(MUTED_KEY, [...this.muted]);
+    return this.muted.has(key);
+  }
+
+  // Someone else said something
+  hear(name, color, text, key) {
+    if (this.enabled && !this.isMuted(key)) this.add(name, color, text);
   }
 
   open() {
-    if (!this.game.net || this.isOpen) return;
+    if (!this.game.net || !this.enabled || this.isOpen) return;
     this.isOpen = true;
     this.setUnread(0);
     this.game.input.releaseAll();
@@ -98,6 +136,7 @@ export class Chat {
   }
 
   system(text) {
+    if (!this.enabled) return;
     const line = document.createElement('div');
     line.className = 'chat-line sys';
     line.textContent = text;

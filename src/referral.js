@@ -3,9 +3,9 @@
 //  - Everyone gets a personal invite link (…?ref=YOURCODE).
 //  - Sharing it (share sheet or copy) is worth SHARE_BONUS, once a day.
 //  - A brand-new player who opens someone's link gets WELCOME_BONUS when they start.
-//  - When a friend who came from your link plays in a multiplayer room with you, you both
-//    get FRIEND_BONUS (once per friend). Room invite links carry your code too, so a new
-//    friend who joins from one counts.
+//  - When a friend who came from your link plays multiplayer with you, you both get
+//    FRIEND_BONUS (once per friend). The multiplayer Invite a friend link carries your code
+//    too, so a new friend who joins from one counts.
 //
 // With the online service set up (online.js + supabase/setup.sql), the server checks each
 // bonus, and keeps the Top Inviters leaderboard. Without it, this runs on the honor system with
@@ -129,7 +129,7 @@ export async function claimWelcome(game) {
   if (bonus > 0) setTimeout(() => game.toast(`🎁 A friend invited you! <b>+${bonus}</b> Chapel Credits. Play a multiplayer game with them and you'll both get <b>+${FRIEND_BONUS}</b>.`), 1500);
 }
 
-// Meeting another player in a room: are they the friend who invited you, or a friend you
+// Meeting another player online: are they the friend who invited you, or a friend you
 // invited? Calls say(message) when there's a bonus. Online, the server pays it once both
 // players' games have reported meeting, so it asks again every 20 s for a few minutes.
 export async function meetPlayer(game, other, say, stillHere = () => true) {
