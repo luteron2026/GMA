@@ -108,8 +108,24 @@ How it connects: the players' browsers talk straight to each other (WebRTC), thr
   6. **Stadium Cleanse:** clear the imps out of Lou Herwaldt Stadium.
   7. **Quiet in the Library:** catch and shush the loud students on the King Hall lawn.
   8. **Showdown on Prayer Hill:** the final boss. Unlocks after 5 other missions.
-- **Share & earn:** **🎁 Share & earn** (title screen and pause menu) gives you a personal invite link. Sharing it is worth +50 Chapel Credits once a day; a brand-new player who starts from your link gets +100; and the first time a friend from your link plays in a multiplayer room with you, you both get +250 (once per friend). Room invite links carry your code too. There's no server or account, so this runs on the honor system (see `src/referral.js`).
+- **Share & earn:** **🎁 Share & earn** (title screen and pause menu) gives you a personal invite link. Sharing it is worth +50 Chapel Credits once a day; a brand-new player who starts from your link gets +100; and the first time a friend from your link plays in a multiplayer room with you, you both get +250 (once per friend). Room invite links carry your code too. Without the online service (below) this runs on the honor system (see `src/referral.js`). With it, every bonus is checked by the server and the panel shows a **🏆 Top inviters** leaderboard. Players still never make an account.
 - **Saves automatically.** Chapel Credits, finished missions, stats, your spot on campus, the car you're driving, the time of day, and your SIN level are all kept on your device. The game saves every few seconds and whenever you close or leave the page. Coming back shows **Continue**. A mission you were in the middle of starts over. Saves stay in that browser on that device, so private browsing or clearing site data erases them. Saves from before the real-campus map keep their credits and missions, but start you back at the spawn point.
+
+## Verified invites and the leaderboard (optional, free, with Supabase)
+
+Out of the box, the Share & earn bonuses run on the honor system. To have a server check them and show a Top Inviters leaderboard, connect a free [Supabase](https://supabase.com) project:
+
+1. Sign up at supabase.com and create a **New project** (any name, e.g. `grand-mustang-auto`; pick a region near your players; save the database password somewhere, though the game doesn't need it).
+2. In the project, open **Authentication → Sign In / Providers** and turn on **Allow anonymous sign-ins**, then save.
+3. Open the **SQL Editor**, start a new query, paste in all of `supabase/setup.sql`, and press **Run**. (Running it again later is safe.)
+4. Open **Project Settings → API Keys** and copy the **Project URL** and the **publishable key** (`sb_publishable_…`; the legacy "anon public" key works too).
+5. Put them in `SUPABASE_URL` and `SUPABASE_KEY` at the top of `src/online.js`. Both are meant to be public: with that key, players can only call the game's own functions, never read or change the tables directly.
+
+How it works: each browser signs itself in anonymously (no email, no password), and the game asks the database's functions for every bonus. The functions enforce the rules: who invited you is fixed the first time a brand-new player connects, you can't invite yourself, the welcome bonus is paid once, the share bonus once a day, and the play-together bonus once per pair, only after both players' games report meeting each other within 30 minutes. The only thing stored about a player is the name they pick for the leaderboard (the same as their multiplayer name; every game filters bad words out of the names it shows). Chapel Credits stay saved on each device, as before.
+
+Leaderboard score: 1 point for each new player who starts from your link, 2 more for each of them who plays multiplayer with you.
+
+On Supabase's free plan, a project pauses after a week with no activity. If that happens, press **Restore** in the dashboard; meanwhile the game keeps working and bonuses wait until it's back. Anonymous players share the free plan's 50,000 monthly users.
 
 ## Publish it (free, with GitHub Pages)
 
@@ -166,6 +182,8 @@ src/tutorial.js       the first-time tutorial
 src/chat.js           multiplayer chat box
 src/filter.js         the bad-word filter for chat and player names
 src/referral.js       Share & earn: invite links and their bonuses
+src/online.js         the optional online service (Supabase): anonymous sign-in and calls to the database
+supabase/setup.sql    the database for verified invites and the leaderboard (paste into Supabase's SQL Editor)
 src/missions.js       all mission scripts
 src/hud.js            HUD + minimap
 src/input.js          keyboard + touch

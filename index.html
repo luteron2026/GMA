@@ -159,8 +159,15 @@
       <button class="btn primary" id="share-go">SHARE LINK</button>
       <p id="share-status" role="status"></p>
       <p id="share-stats" class="small"></p>
+      <div id="lb" hidden>
+        <h3 class="lb-title">🏆 Top inviters</h3>
+        <label class="mp-label" for="lb-name">Your name on the leaderboard</label>
+        <input id="lb-name" class="mp-input lb-name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Your name">
+        <ol id="lb-list"></ol>
+        <p id="lb-me" class="small"></p>
+      </div>
       <button class="btn small-btn" id="share-back">Back</button>
-      <p class="small mp-note">Progress is saved on each device and there's no account, so bonuses work on the honor system.</p>
+      <p class="small mp-note" id="share-note">Progress is saved on each device and there's no account, so bonuses work on the honor system.</p>
     </div>
   </div>
 
