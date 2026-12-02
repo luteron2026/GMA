@@ -285,6 +285,13 @@ body.touch #chat { bottom: calc(224px + var(--safe-b)); }
 .share-list { text-align: left; margin: 6px auto 12px; padding-left: 20px; font-size: 14px; line-height: 1.5; }
 .share-list b { color: #7ee081; }
 .share-input { font-size: 13px; }
+#lb { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(201,162,39,.5); }
+.lb-title { margin: 0 0 8px; font: 900 20px "Arial Black", Impact, sans-serif; color: var(--gold-bright); }
+.lb-name { font-size: 15px; padding: 6px 10px; }
+#lb-list { text-align: left; margin: 10px auto 4px; padding-left: 28px; font-size: 14px; line-height: 1.6; max-height: 210px; overflow-y: auto; }
+#lb-list li.you { color: var(--gold-bright); font-weight: bold; }
+#lb-list .lb-n { opacity: .75; font-size: 12px; }
+#lb-list:empty::before { content: "No invites yet. Be the first!"; opacity: .7; }
 #share-status { min-height: 1.2em; margin: 8px 0 0; font-size: 14px; color: #7ee081; }
 
 #rotate-hint {

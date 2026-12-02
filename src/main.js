@@ -2,7 +2,8 @@ import { Game } from './game.js';
 import { hasProgress, storageAvailable } from './save.js';
 import { Net, cleanName, cleanCode, escapeHTML } from './net.js';
 import { Chat } from './chat.js';
-import { refLink, rewardShare, shareBonusReady, noteIncoming, claimWelcome, meetPlayer, SHARE_BONUS } from './referral.js';
+import { refLink, rewardShare, shareBonusReady, noteIncoming, claimWelcome, meetPlayer, connect, leaderboard, setLeaderboardName, SHARE_BONUS } from './referral.js';
+import { onlineEnabled } from './online.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -41,6 +42,7 @@ function boot() {
   };
   // Opened from a friend's invite link: remember who, for the welcome bonus
   noteIncoming(game.save, hasProgress(game.save));
+  connect(game, savedName()); // verified invites + leaderboard, when the online service is set up (online.js)
   game.onStart = () => claimWelcome(game);
   showSaveInfo();
   if (!storageAvailable()) {
@@ -133,6 +135,7 @@ function setupMultiplayer(game, begin) {
     if (!n) { say('Type your name first, so friends know who you are.', true); nameEl.focus(); return null; }
     nameEl.value = n;
     rememberName(n);
+    setLeaderboardName(n);
     return n;
   };
 
@@ -164,10 +167,7 @@ function setupMultiplayer(game, begin) {
       refresh();
     };
     net.onChat = (name, color, text) => game.chat.add(name, color, text);
-    net.onMeet = (r) => {
-      const msg = meetPlayer(game, r);
-      if (msg) setTimeout(() => { game.toast(msg); game.audio.win(); }, 1200);
-    };
+    net.onMeet = (r) => meetPlayer(game, r, (msg) => setTimeout(() => { game.toast(msg); game.audio.win(); }, 1200), () => game.net === net && net.remotes.get(r.id) === r);
     game.chat.refresh();
     game.chat.system(`You're in room ${net.code}. ${chatHow(game).replace(/<\/?b>/g, '')} to chat. Be kind.`);
     refresh();
@@ -178,7 +178,7 @@ function setupMultiplayer(game, begin) {
     try {
       if (game.input.isTouch && navigator.share) await navigator.share({ title: 'Grand Mustang Auto', text: `Join my room: ${net.code}`, url: link });
       else { await navigator.clipboard.writeText(link); where('Invite link copied.'); }
-      if (shareBonusReady(game.save)) game.toast(rewardShare(game)); // inviting friends counts as sharing
+      if (shareBonusReady(game.save)) game.toast(await rewardShare(game)); // inviting friends counts as sharing
     } catch (err) {
       if (err && err.name === 'AbortError') return; // closed the share sheet
       where(`Couldn't copy it. Send them this: ${link}`);
@@ -285,16 +285,49 @@ function setupMultiplayer(game, begin) {
 function setupShare(game, showSaveInfo) {
   const panel = $('share'), status = $('share-status');
   let back = null; // the overlay to return to (title screen or pause menu)
+  const showStats = () => {
+    const s = game.save, n = (s.refFriends || []).length;
+    $('share-stats').textContent = `Shared ${s.shares || 0} time${s.shares === 1 ? '' : 's'} · ${n} friend${n === 1 ? '' : 's'} played with you from your link`;
+  };
   const open = (from) => {
     back = from;
     from.classList.remove('show');
     panel.classList.add('show');
     $('share-link').value = refLink();
     status.textContent = shareBonusReady(game.save) ? `Share it today for +${SHARE_BONUS} Chapel Credits.` : 'Today\'s share bonus is collected. Come back tomorrow for another!';
-    const s = game.save, n = (s.refFriends || []).length;
-    $('share-stats').textContent = `Shared ${s.shares || 0} time${s.shares === 1 ? '' : 's'} · ${n} friend${n === 1 ? '' : 's'} played with you from your link`;
+    showStats();
     $('share-go').textContent = navigator.share ? 'SHARE LINK' : 'COPY LINK';
+    showBoard();
   };
+  // The Top Inviters leaderboard (online service only)
+  const online = onlineEnabled();
+  $('lb').hidden = !online;
+  if (online) $('share-note').textContent = 'No account needed. Invites are checked by the game\'s server; Chapel Credits are saved on your device.';
+  const showBoard = async () => {
+    if (!online) return;
+    $('lb-name').value = savedName();
+    $('lb-me').textContent = 'Loading…';
+    const b = await leaderboard();
+    if (!b) { $('lb-list').textContent = ''; $('lb-me').textContent = 'Couldn\'t load the leaderboard. Check your connection.'; return; }
+    const me = b.me;
+    $('lb-list').innerHTML = b.top.map((p) => {
+      return `<li class="${p.you ? 'you' : ''}">${escapeHTML(cleanName(p.name) || 'Mustang')} <span class="lb-n">· ${p.invites} invited · ${p.played} played together</span></li>`;
+    }).join('');
+    $('lb-me').textContent = me && me.rank
+      ? `You're #${me.rank}: ${me.invites} invited, ${me.played} played together.`
+      : 'Invite a friend to get on the board: 1 point when they start from your link, 2 more when you play together.';
+  };
+  const saveBoardName = () => {
+    const n = cleanName($('lb-name').value);
+    if (!n || n === savedName()) return;
+    $('lb-name').value = n;
+    rememberName(n);
+    $('mp-name').value = n;
+    setLeaderboardName(n);
+    setTimeout(showBoard, 800);
+  };
+  $('lb-name').addEventListener('change', saveBoardName);
+  $('lb-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
   $('share-open').addEventListener('click', () => open($('title')));
   $('share-pause').addEventListener('click', () => open($('pause')));
   $('share-back').addEventListener('click', () => {
@@ -305,16 +338,24 @@ function setupShare(game, showSaveInfo) {
   $('share-link').addEventListener('focus', (e) => e.target.select());
   $('share-go').addEventListener('click', async () => {
     const link = refLink();
+    let copied = false;
     try {
-      if (navigator.share) await navigator.share({ title: 'Grand Mustang Auto', text: 'Come play Grand Mustang Auto with me: an open-world game of tactical kindness in Placerita Canyon.', url: link });
-      else await navigator.clipboard.writeText(link);
-    } catch (err) {
-      if (err && err.name === 'AbortError') return; // closed the share sheet without sharing
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Grand Mustang Auto', text: 'Come play Grand Mustang Auto with me: an open-world game of tactical kindness in Placerita Canyon.', url: link });
+        } catch (err) {
+          if (err && err.name === 'AbortError') return; // closed the share sheet without sharing
+          await navigator.clipboard.writeText(link); // no share sheet here: copy it instead
+          copied = true;
+        }
+      } else { await navigator.clipboard.writeText(link); copied = true; }
+    } catch {
       $('share-link').select();
       status.textContent = 'Couldn\'t copy automatically. The link is selected: copy it and send it to a friend.';
       return;
     }
-    status.innerHTML = (navigator.share ? '' : 'Link copied! ') + rewardShare(game).replace(/^Thanks for sharing! /, navigator.share ? 'Thanks for sharing! ' : '');
+    status.innerHTML = (copied ? 'Link copied! ' : '') + (await rewardShare(game)).replace(/^Thanks for sharing! /, copied ? '' : 'Thanks for sharing! ');
+    showStats();
     game.hud.lastCredits = -1;
   });
 }
