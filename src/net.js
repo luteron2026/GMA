@@ -29,8 +29,8 @@ const SHIRTS = [0xd8342b, 0x2fa84f, 0xf08c1a, 0x8e44ad, 0x17a2b8, 0xe84393, 0xf1
 // (https://www.metered.ca/tools/openrelay/): the app name (the part before .metered.live)
 // and the TURN API key. This key is meant to be used from web pages, so it's fine to have it
 // here in the public code; the free plan is capped at 20 GB a month, so it can't run up a bill.
-const METERED_APP = '';
-const METERED_KEY = '';
+const METERED_APP = 'gma';
+const METERED_KEY = 'd61ce1b2d0f185b4d9b6affee3d594362f11';
 const JOIN_TIMEOUT = 25000; // ms: going through a relay takes longer than a direct connection
 const BLOCKED = 'Couldn\'t connect to the host. One of your networks (school or work Wi-Fi often does this) is blocking connections between devices. Try again, or have one of you switch to phone data.';
 
@@ -38,7 +38,8 @@ let iceServers = null;
 async function relayServers() {
   if (!METERED_APP || !METERED_KEY) return null; // PeerJS's built-in servers
   if (!iceServers) {
-    iceServers = fetch(`https://${METERED_APP}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(METERED_KEY)}`)
+    iceServers = fetch(`https://${METERED_APP}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(METERED_KEY)}`,
+      AbortSignal.timeout ? { signal: AbortSignal.timeout(6000) } : {})
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
       .then((list) => (Array.isArray(list) && list.length ? [{ urls: 'stun:stun.l.google.com:19302' }, ...list] : null))
       .catch((err) => { console.warn('multiplayer: relay servers unavailable', err); iceServers = null; return null; });
