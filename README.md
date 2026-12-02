@@ -27,7 +27,7 @@ What's shared and what isn't, for now:
 - **Not shared:** students, imps, missions, Chapel Credits and parked cars. Each player has their own, and progress saves on each player's own device as it does in single player. So when a friend drives off in a parked golf cart, your copy of that cart is still in its parking spot.
 - **The host keeps the room open.** If the host closes the game, the room closes and everyone else keeps playing solo.
 
-How it connects: the players' browsers talk straight to each other (WebRTC), through [PeerJS](https://peerjs.com). PeerJS's free public server only introduces the browsers to each other. If a network blocks direct connections (some school Wi-Fi and phone networks do), PeerJS's public relay server carries the traffic instead. Players in a room can see each other's IP addresses, the way they could in any direct connection, so share codes with people you know.
+How it connects: the players' browsers talk straight to each other (WebRTC), through [PeerJS](https://peerjs.com). PeerJS's free public server only introduces the browsers to each other. If a network blocks direct connections (school and work Wi-Fi often do), a relay (TURN) server carries the traffic instead. PeerJS's own free relay is unreliable, so the game can use a free [Metered Open Relay](https://www.metered.ca/tools/openrelay/) account instead: put its app name and API key in `METERED_APP` and `METERED_KEY` at the top of `src/net.js`. That key is made to be used from web pages, and the free plan stops at 20 GB a month, so it can't run up a bill. Players in a room can see each other's IP addresses, the way they could in any direct connection, so share codes with people you know.
 
 ### Controls
 
