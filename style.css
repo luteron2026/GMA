@@ -338,3 +338,39 @@ body.touch #chat { bottom: calc(224px + var(--safe-b)); }
 @keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 @keyframes hurt { 0% { box-shadow: inset 0 0 160px rgba(220,30,20,.75); } 100% { box-shadow: inset 0 0 160px rgba(220,30,20,0); } }
 @keyframes fadeAway { to { opacity: 0; } }
+
+/* ---------- dressing room (wardrobe.js) ---------- */
+#wd-open { width: min(320px, 100%); font-size: 16px; border-color: var(--gold-bright); color: var(--gold-bright); }
+.wd-btn { border-color: #f3d56b; color: #f3d56b; opacity: 1; }
+.wd-panel { width: min(760px, 100%); max-width: 760px; margin: auto; padding: 18px 22px; }
+.wd-panel h2 { margin-bottom: 8px; }
+.wd-body { display: flex; gap: 18px; align-items: flex-start; text-align: left; }
+.wd-stage { flex: 0 0 220px; text-align: center; }
+.wd-stage .small { margin: 4px 0 0; }
+#wd-preview { width: 220px; height: 300px; display: block; border-radius: 12px; touch-action: none; cursor: grab;
+  background: radial-gradient(ellipse at 50% 35%, #3a5a8c, #10213f 75%); border: 1px solid rgba(201,162,39,.5); }
+#wd-rows { flex: 1; min-width: 0; max-height: 420px; overflow-y: auto; padding-right: 4px; }
+.wd-row { margin-bottom: 10px; transition: opacity .2s; }
+.wd-row.wd-off { opacity: .35; pointer-events: none; }
+.wd-head { font-size: 13px; font-weight: bold; color: var(--gold-bright); margin-bottom: 5px; }
+.wd-name { margin-left: 8px; color: #fff; font-weight: normal; opacity: .8; }
+.wd-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.wd-swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); cursor: pointer; padding: 0; touch-action: manipulation; }
+.wd-swatch.on { border-color: var(--gold-bright); box-shadow: 0 0 0 2px var(--gold-bright); transform: scale(1.08); }
+.wd-chip { padding: 6px 11px; font: bold 13px "Trebuchet MS", sans-serif; color: #fff; cursor: pointer; touch-action: manipulation;
+  background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.4); border-radius: 999px; }
+.wd-chip.on { background: var(--gold-bright); color: #1a1200; border-color: #fff3c0; }
+.wd-panel #wd-done { margin-top: 12px; }
+@media (max-width: 640px), (max-height: 520px) {
+  .wd-body { flex-direction: column; align-items: stretch; gap: 8px; }
+  .wd-stage { flex: none; display: flex; flex-direction: column; align-items: center; }
+  #wd-preview { width: 150px; height: 190px; }
+  #wd-rows { max-height: none; overflow: visible; }
+  .wd-swatch { width: 28px; height: 28px; }
+}
+@media (max-height: 520px) and (min-width: 641px) {
+  .wd-body { flex-direction: row; }
+  .wd-stage { flex: 0 0 160px; }
+  #wd-preview { width: 160px; height: 200px; }
+  #wd-rows { max-height: 260px; overflow-y: auto; }
+}

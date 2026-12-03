@@ -42,17 +42,27 @@ export function randomLook(rng = Math.random) {
   return { skin: pick(SKIN), hair: pick(HAIR), shirt: pick(SHIRT), pants: pick(PANTS), longHair: rng() < 0.45 };
 }
 
-// A blocky person ~1.8m tall, facing +z.
+// A student around campus: more hair styles, now and then a TMU tee or a cap
+export function campusLook(rng = Math.random) {
+  const look = randomLook(rng);
+  const pick = (a) => a[Math.floor(rng() * a.length)];
+  look.hairStyle = pick(look.longHair ? ['long', 'long', 'ponytail', 'bun', 'curly'] : ['short', 'short', 'buzz', 'curly', 'spiky', 'afro']);
+  if (rng() < 0.3) look.design = pick(['tmu', 'mustangs', 'est', 'jersey', 'stripe', 'cross']);
+  if (rng() < 0.15) { look.hat = pick(['cap', 'cap', 'backwards', 'beanie']); look.hatColor = pick([0x1f3a6e, 0xc9a227, 0x1e1e22, 0xffffff]); }
+  return look;
+}
+
+// A blocky person ~1.8m tall, facing +z. Besides the colors, a look can name a hairStyle,
+// a T-shirt print (design) and a hat (with hatColor): see data/wardrobe.js.
 export function makePerson(look = randomLook()) {
   const g = new THREE.Group();
-  const skin = mat(look.skin), shirt = mat(look.shirt), pants = mat(look.pants), hair = mat(look.hair);
+  const skin = mat(look.skin), shirt = mat(look.shirt), pants = mat(look.pants);
   const shoe = mat(0x2a2522);
 
   const hips = new THREE.Group(); hips.position.y = 0.92; g.add(hips);
   const legL = new THREE.Group(); legL.position.set(-0.13, 0, 0); hips.add(legL);
   const legR = new THREE.Group(); legR.position.set(0.13, 0, 0); hips.add(legR);
-  part(G.box, pants, 0.22, 0.84, 0.24, 0, -0.42, 0, legL);
-  part(G.box, pants, 0.22, 0.84, 0.24, 0, -0.42, 0, legR);
+  const pantsParts = [part(G.box, pants, 0.22, 0.84, 0.24, 0, -0.42, 0, legL), part(G.box, pants, 0.22, 0.84, 0.24, 0, -0.42, 0, legR)];
   part(G.box, shoe, 0.24, 0.1, 0.34, 0, -0.86, 0.05, legL);
   part(G.box, shoe, 0.24, 0.1, 0.34, 0, -0.86, 0.05, legR);
 
@@ -61,21 +71,245 @@ export function makePerson(look = randomLook()) {
   const armR = new THREE.Group(); armR.position.set(0.34, 1.5, 0); g.add(armR);
   part(G.box, shirt, 0.16, 0.42, 0.18, 0, -0.18, 0, armL);
   part(G.box, shirt, 0.16, 0.42, 0.18, 0, -0.18, 0, armR);
-  part(G.box, skin, 0.14, 0.2, 0.15, 0, -0.48, 0, armL);
-  part(G.box, skin, 0.14, 0.2, 0.15, 0, -0.48, 0, armR);
+  const skinParts = [part(G.box, skin, 0.14, 0.2, 0.15, 0, -0.48, 0, armL), part(G.box, skin, 0.14, 0.2, 0.15, 0, -0.48, 0, armR)];
 
   const head = new THREE.Group(); head.position.y = 1.72; g.add(head);
-  part(G.box, skin, 0.34, 0.36, 0.32, 0, 0, 0, head);
-  part(G.box, hair, 0.37, 0.12, 0.35, 0, 0.18, -0.01, head);
-  if (look.longHair) part(G.box, hair, 0.37, 0.36, 0.1, 0, -0.04, -0.17, head);
-  else part(G.box, hair, 0.36, 0.14, 0.08, 0, 0.08, -0.16, head);
+  skinParts.push(part(G.box, skin, 0.34, 0.36, 0.32, 0, 0, 0, head));
   const eye = mat(0x1a1a1a);
   part(G.box, eye, 0.05, 0.05, 0.02, -0.08, 0.03, 0.165, head, false);
   part(G.box, eye, 0.05, 0.05, 0.02, 0.08, 0.03, 0.165, head, false);
 
-  g.userData.parts = { legL, legR, armL, armR, torso, head };
-  g.userData.look = look;
+  g.userData.parts = { legL, legR, armL, armR, torso, head, skinParts, pantsParts, hairG: null };
+  dressPerson(g, look);
   return g;
+}
+
+// Put a look on a person made by makePerson: colors, hair, the T-shirt print and a hat
+export function dressPerson(g, look) {
+  const p = g.userData.parts;
+  const skin = mat(look.skin), shirt = mat(look.shirt), pants = mat(look.pants);
+  for (const m of p.skinParts) m.material = skin;
+  for (const m of p.pantsParts) m.material = pants;
+  const design = look.design && look.design !== 'plain' ? look.design : null;
+  // Box faces: +x, -x, +y, -y, +z (front), -z (back)
+  p.torso.material = design ? [shirt, shirt, shirt, shirt, printMat(design, look.shirt, false), printMat(design, look.shirt, true)] : shirt;
+  p.armL.children[0].material = shirt;
+  p.armR.children[0].material = shirt;
+  if (p.hairG) p.head.remove(p.hairG);
+  p.hairG = new THREE.Group();
+  p.head.add(p.hairG);
+  const hat = look.hat && look.hat !== 'none' ? look.hat : null;
+  addHair(p.hairG, look.hairStyle || (look.longHair ? 'long' : 'short'), mat(look.hair), hat);
+  if (hat) addHat(p.hairG, hat, look.hatColor ?? 0x1f3a6e);
+  g.userData.look = look;
+}
+
+// Hair on the head (a 0.34 x 0.36 x 0.32 box: top at y 0.18, face at z +0.16). Under a
+// hat only what shows below its brim.
+function addHair(h, style, m, hat) {
+  const top = !hat || hat === 'grad';
+  const cap = (th = 0.12) => part(G.box, m, 0.37, th, 0.35, 0, 0.12 + th / 2, -0.01, h);
+  const back = () => part(G.box, m, 0.36, 0.14, 0.08, 0, 0.08, -0.16, h);
+  const sides = () => { for (const s of [-1, 1]) part(G.box, m, 0.03, 0.12, 0.22, s * 0.18, 0.08, -0.04, h); };
+  switch (style) {
+    case 'bald': break;
+    case 'buzz':
+      if (top) part(G.box, m, 0.35, 0.04, 0.33, 0, 0.19, -0.005, h);
+      part(G.box, m, 0.35, 0.1, 0.04, 0, 0.1, -0.16, h);
+      break;
+    case 'long':
+      if (top) cap();
+      part(G.box, m, 0.37, 0.36, 0.1, 0, -0.04, -0.17, h);
+      for (const s of [-1, 1]) part(G.box, m, 0.04, 0.3, 0.2, s * 0.185, -0.02, -0.06, h);
+      break;
+    case 'ponytail': {
+      if (top) cap();
+      back();
+      const tail = part(G.box, m, 0.11, 0.32, 0.1, 0, -0.06, -0.24, h);
+      tail.rotation.x = 0.35;
+      part(G.box, mat(0x1f3a6e), 0.12, 0.04, 0.11, 0, 0.09, -0.2, h);
+      break;
+    }
+    case 'bun':
+      if (top) cap();
+      back();
+      if (top) { const b = part(G.sphere, m, 0.18, 0.16, 0.18, 0, 0.28, -0.08, h); b.castShadow = true; }
+      break;
+    case 'curly':
+      if (top) cap(0.1);
+      back(); sides();
+      for (const [x, y, z] of [[-0.13, 0.22, 0.1], [0, 0.24, 0.12], [0.13, 0.22, 0.1], [-0.15, 0.24, -0.05], [0.15, 0.24, -0.05], [0, 0.26, -0.04], [-0.12, 0.2, -0.15], [0.12, 0.2, -0.15], [0, 0.18, -0.19]]) {
+        if (!top && y > 0.19) continue;
+        part(G.sphere, m, 0.15, 0.13, 0.15, x, y, z, h);
+      }
+      break;
+    case 'afro':
+      if (top) part(G.sphere, m, 0.58, 0.5, 0.56, 0, 0.18, -0.05, h);
+      else { back(); sides(); for (const s of [-1, 1]) part(G.sphere, m, 0.16, 0.2, 0.22, s * 0.2, 0.06, -0.06, h); }
+      break;
+    case 'spiky':
+      cap(0.08);
+      back();
+      if (top) for (const [x, z, r] of [[-0.11, 0.08, -0.3], [0, 0.1, 0], [0.11, 0.08, 0.3], [-0.08, -0.06, -0.2], [0.08, -0.06, 0.2], [0, -0.12, 0]]) {
+        const sp = part(G.cone4, m, 0.1, 0.16, 0.1, x, 0.27, z, h);
+        sp.rotation.set(-0.25, 0, r);
+      }
+      break;
+    case 'mohawk':
+      if (top) part(G.box, m, 0.08, 0.16, 0.36, 0, 0.26, -0.02, h);
+      part(G.box, m, 0.08, 0.16, 0.06, 0, 0.12, -0.18, h);
+      break;
+    default: // short
+      if (top) cap();
+      back();
+  }
+}
+
+function addHat(h, hat, color) {
+  const m = mat(color), dark = mat(darker(color));
+  if (hat === 'cap' || hat === 'backwards') {
+    const crown = new THREE.Group(); h.add(crown);
+    if (hat === 'backwards') crown.rotation.y = Math.PI;
+    const front = hat === 'cap' ? capLogoMat(color) : m;
+    const c = part(G.box, m, 0.375, 0.13, 0.355, 0, 0.235, -0.005, crown);
+    c.material = [m, m, m, m, front, m];
+    part(G.box, m, 0.3, 0.05, 0.28, 0, 0.32, -0.01, crown);
+    part(G.box, dark, 0.32, 0.025, 0.19, 0, 0.18, 0.25, crown); // the brim
+    part(G.box, dark, 0.04, 0.02, 0.04, 0, 0.35, -0.01, crown); // button
+    return;
+  }
+  if (hat === 'beanie') {
+    part(G.box, m, 0.38, 0.16, 0.36, 0, 0.26, -0.01, h);
+    part(G.box, m, 0.3, 0.06, 0.28, 0, 0.36, -0.01, h);
+    part(G.box, dark, 0.39, 0.07, 0.37, 0, 0.17, -0.01, h); // folded cuff
+    part(G.sphere, mat(0xffffff), 0.12, 0.12, 0.12, 0, 0.42, -0.01, h);
+    return;
+  }
+  if (hat === 'bucket') {
+    part(G.cyl, m, 0.4, 0.17, 0.38, 0, 0.26, -0.01, h);
+    part(G.cyl, m, 0.56, 0.03, 0.54, 0, 0.17, -0.01, h);
+    part(G.cyl, dark, 0.405, 0.035, 0.385, 0, 0.2, -0.01, h);
+    return;
+  }
+  if (hat === 'cowboy') {
+    part(G.cyl, m, 0.78, 0.03, 0.66, 0, 0.18, -0.01, h); // brim
+    for (const s of [-1, 1]) { const curl = part(G.box, m, 0.1, 0.03, 0.62, s * 0.36, 0.22, -0.01, h); curl.rotation.z = s * 0.6; }
+    part(G.box, m, 0.32, 0.2, 0.32, 0, 0.29, -0.01, h); // crown
+    part(G.box, m, 0.12, 0.05, 0.3, 0, 0.39, -0.01, h).rotation.z = 0; // the pinch along the top
+    part(G.box, dark, 0.33, 0.045, 0.33, 0, 0.215, -0.01, h); // band
+    return;
+  }
+  if (hat === 'grad') {
+    part(G.box, m, 0.37, 0.1, 0.35, 0, 0.2, -0.01, h);
+    const board = part(G.box, m, 0.52, 0.025, 0.52, 0, 0.27, -0.01, h);
+    board.rotation.y = Math.PI / 4;
+    part(G.box, mat(0xc9a227), 0.03, 0.03, 0.03, 0, 0.29, -0.01, h);
+    part(G.box, mat(0xc9a227), 0.02, 0.02, 0.2, 0.0, 0.285, 0.09, h);
+    part(G.box, mat(0xc9a227), 0.03, 0.14, 0.03, 0, 0.21, 0.19, h, false); // tassel
+  }
+}
+
+function darker(c) {
+  const k = 0.72;
+  return (Math.round(((c >> 16) & 255) * k) << 16) | (Math.round(((c >> 8) & 255) * k) << 8) | Math.round((c & 255) * k);
+}
+
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+function isDark(c) {
+  return (0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255)) / 255 < 0.56;
+}
+
+// The front panel of a TMU cap: the shirt-style letters in gold or navy
+const printCache = new Map();
+function capLogoMat(color) {
+  const key = 'cap' + color;
+  if (!printCache.has(key)) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 48;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = hex(color); ctx.fillRect(0, 0, 128, 48);
+    ctx.fillStyle = isDark(color) ? '#f3d56b' : '#1f3a6e';
+    ctx.font = '900 34px "Arial Black", Impact, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('TMU', 64, 27, 92);
+    printCache.set(key, canvasMat(c));
+  }
+  return printCache.get(key);
+}
+
+function canvasMat(c) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return new THREE.MeshLambertMaterial({ map: t });
+}
+
+// A T-shirt print: the shirt's own color with the design on it, for the torso's front face
+// (0.52 m wide, 0.62 m tall) or its back
+function printMat(design, color, back) {
+  const key = `${design}:${color}:${back ? 'b' : 'f'}`;
+  if (printCache.has(key)) return printCache.get(key);
+  const c = document.createElement('canvas');
+  c.width = 208; c.height = 248;
+  const ctx = c.getContext('2d');
+  const dark = isDark(color);
+  // Gold and white on dark shirts; navy on light ones (gold only shows up on white)
+  const ink = dark ? '#ffffff' : '#1f3a6e';
+  const accent = dark ? '#f3d56b' : color === 0xc9a227 ? '#ffffff' : color === 0xffffff ? '#c9a227' : '#10213f';
+  ctx.fillStyle = hex(color); ctx.fillRect(0, 0, 208, 248);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  const heavy = (px) => `900 ${px}px "Arial Black", Impact, sans-serif`;
+  const text = (s, x, y, px, fill, maxW = 180, stroke = null) => {
+    ctx.font = heavy(px);
+    if (stroke) { ctx.lineWidth = Math.max(3, px / 9); ctx.strokeStyle = stroke; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y, maxW); }
+    ctx.fillStyle = fill; ctx.fillText(s, x, y, maxW);
+  };
+  if (!back) {
+    if (design === 'tmu') {
+      text('TMU', 104, 120, 78, ink, 176, accent);
+      text("THE MASTER'S UNIVERSITY", 104, 146, 13, ink, 176);
+    } else if (design === 'mustangs') {
+      // arched MUSTANGS over a little TMU
+      ctx.font = heavy(30);
+      const word = 'MUSTANGS', r = 190, cx = 104, cy = 100 + r;
+      let total = 0; const ws = [...word].map((ch) => { const w = ctx.measureText(ch).width; total += w; return w; });
+      let a = -total / 2 / r;
+      [...word].forEach((ch, i) => {
+        a += ws[i] / 2 / r;
+        ctx.save(); ctx.translate(cx + Math.sin(a) * r, cy - Math.cos(a) * r); ctx.rotate(a);
+        ctx.lineWidth = 5; ctx.strokeStyle = accent; ctx.lineJoin = 'round'; ctx.strokeText(ch, 0, 0);
+        ctx.fillStyle = ink; ctx.fillText(ch, 0, 0); ctx.restore();
+        a += ws[i] / 2 / r;
+      });
+      ctx.fillStyle = accent; ctx.fillRect(48, 116, 112, 5);
+      text('TMU', 104, 150, 26, ink);
+    } else if (design === 'est') {
+      text('TMU', 104, 112, 64, ink, 170);
+      ctx.fillStyle = accent; ctx.fillRect(40, 124, 128, 4);
+      text('EST. 1927', 104, 152, 22, accent);
+    } else if (design === 'jersey') {
+      text('MUSTANGS', 104, 70, 24, ink, 170);
+      text('27', 104, 170, 96, ink, 170, accent);
+    } else if (design === 'stripe') {
+      ctx.fillStyle = accent; ctx.fillRect(0, 96, 208, 18);
+      ctx.fillStyle = ink; ctx.fillRect(0, 118, 208, 8);
+      text('TMU', 150, 70, 22, ink);
+    } else if (design === 'cross') {
+      ctx.fillStyle = accent;
+      ctx.fillRect(94, 44, 20, 120); ctx.fillRect(66, 76, 76, 18);
+      text('FOR CHRIST & SCRIPTURE', 104, 196, 11, ink, 180);
+    } else if (design === 'chapel') {
+      text('I MADE IT TO', 104, 72, 18, ink);
+      text('CHAPEL', 104, 122, 44, accent, 184);
+      text('9:10 AM', 104, 162, 28, ink);
+    }
+  } else if (design === 'jersey') {
+    text('27', 104, 170, 110, ink, 180, accent);
+  } else if (design === 'mustangs' || design === 'tmu') {
+    text('TMU', 104, 60, 20, ink);
+  }
+  const m = canvasMat(c);
+  printCache.set(key, m);
+  return m;
 }
 
 export function setOutfit(person, { shirt, tie }) {

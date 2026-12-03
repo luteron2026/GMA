@@ -24,7 +24,8 @@
 // player's game filters what it shows too, in case someone's game doesn't).
 
 import * as THREE from 'three';
-import { makePerson, makeLabel, makeVehicle, animatePerson, poseRider, randomLook, VEHICLE_TYPES } from './models.js';
+import { makePerson, dressPerson, makeLabel, makeVehicle, animatePerson, poseRider, randomLook, VEHICLE_TYPES } from './models.js';
+import { cleanLook } from './data/wardrobe.js';
 import { cleanText } from './filter.js';
 import { cleanRef, myRefId } from './referral.js';
 import { mulberry32 } from './physics.js';
@@ -146,9 +147,11 @@ class RemotePlayer {
     this.by = cleanRef(info.by);
     this.root = new THREE.Group();
     const seed = [...(name + id)].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) | 0, 7);
-    const look = randomLook(mulberry32(seed));
-    look.shirt = SHIRTS[slot % SHIRTS.length];
-    this.color = '#' + look.shirt.toString(16).padStart(6, '0');
+    // Their own clothes from the dressing room, or (an older version of the game) a random look
+    let look;
+    if (info.look) look = cleanLook(info.look);
+    else { look = randomLook(mulberry32(seed)); look.shirt = SHIRTS[slot % SHIRTS.length]; }
+    this.color = '#' + SHIRTS[slot % SHIRTS.length].toString(16).padStart(6, '0'); // their name tag and chat color
     this.person = makePerson(look);
     this.root.add(this.person);
     this.label = makeLabel(name, null, { width: 3.4, border: this.color });
@@ -165,6 +168,8 @@ class RemotePlayer {
     this.root.visible = false;
     net.game.scene.add(this.root);
   }
+
+  setLook(look) { dressPerson(this.person, cleanLook(look)); }
 
   push(s) {
     if (!finite(s.x) || !finite(s.z) || !finite(s.h)) return;
@@ -275,7 +280,7 @@ export class Net {
   }
 
   // What we tell the room about ourselves, for the invite bonus (referral.js)
-  get refInfo() { return { ref: myRefId(), by: this.game.save.referredBy || '' }; }
+  get refInfo() { return { ref: myRefId(), by: this.game.save.referredBy || '', look: this.game.player.look }; }
 
   get count() { return this.remotes.size + 1; }
 
@@ -536,6 +541,7 @@ export class Net {
         const slot = this.nextSlot++;
         const name = cleanName(msg.name) || 'Mustang';
         const info = { ref: cleanRef(msg.ref), by: cleanRef(msg.by) };
+        if (msg.look) info.look = cleanLook(msg.look);
         this.conns.set(id, { conn, name, slot, info, lastChat: 0, pos: null, fwd: new Map(), drop: () => { gone(); try { conn.close(); } catch { /* already closed */ } } });
         const players = [{ id: 'h', name: this.name, slot: 0, ...this.refInfo }];
         for (const [pid, c] of this.conns) if (pid !== id) players.push({ id: pid, name: c.name, slot: c.slot, ...c.info });
@@ -563,6 +569,15 @@ export class Net {
         if (!text) return;
         this.broadcast({ t: 'c', id, text }, id);
         this.heardChat(id, text);
+      } else if (msg.t === 'look') {
+        // Changed clothes in the dressing room
+        const c = this.conns.get(id), now = performance.now();
+        if (!c || now - (c.lastLook || 0) < 1000) return;
+        c.lastLook = now;
+        c.info.look = cleanLook(msg.look);
+        this.broadcast({ t: 'look', id, look: c.info.look }, id);
+        const r = this.remotes.get(id);
+        if (r) r.setLook(c.info.look);
       }
     });
     const gone = () => {
@@ -609,6 +624,9 @@ export class Net {
       this.removeRemote(msg.id, true);
     } else if (msg.t === 'c') {
       this.heardChat(msg.id, cleanChat(msg.text));
+    } else if (msg.t === 'look') {
+      const r = this.remotes.get(msg.id);
+      if (r) r.setLook(msg.look);
     }
   }
 
@@ -641,6 +659,14 @@ export class Net {
     else if (this.hostConn && this.hostConn.open) { try { this.hostConn.send({ t: 'c', text }); } catch { return null; } }
     else return null;
     return text;
+  }
+
+  // Show everyone your new clothes
+  sendLook() {
+    if (this.closed) return;
+    const look = this.game.player.look;
+    if (this.isHost) this.broadcast({ t: 'look', id: 'h', look });
+    else if (this.hostConn && this.hostConn.open) { try { this.hostConn.send({ t: 'look', look }); } catch { /* closing */ } }
   }
 
   heardChat(id, text) {

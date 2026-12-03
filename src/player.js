@@ -1,13 +1,14 @@
-import { makePerson, animatePerson, setOutfit, poseRider } from './models.js';
+import { makePerson, dressPerson, animatePerson, poseRider } from './models.js';
+import { loadLook, saveLook } from './wardrobe.js';
 import { clamp } from './physics.js';
 import { groundY } from './terrain.js';
 
-const LOOK = { skin: 0xe8b98f, hair: 0x3b2a1a, shirt: 0x1f3a6e, pants: 0x2b2f3a, longHair: false };
 
 export class Player {
   constructor(game, x, z) {
     this.game = game;
-    this.mesh = makePerson(LOOK);
+    this.look = loadLook(); // from the dressing room (wardrobe.js)
+    this.mesh = makePerson(this.look);
     game.scene.add(this.mesh);
     this.x = x; this.z = z;
     this.heading = Math.PI; // facing north
@@ -29,10 +30,17 @@ export class Player {
   get fx() { return Math.sin(this.heading); }
   get fz() { return Math.cos(this.heading); }
 
+  // Back in your own clothes (missions lend you a blazer and a tie)
   resetOutfit() {
-    setOutfit(this.mesh, { shirt: LOOK.shirt });
     const p = this.mesh.userData.parts;
     if (p.tie) { this.mesh.remove(p.tie); p.tie = null; }
+    dressPerson(this.mesh, this.look);
+  }
+
+  setLook(look) {
+    this.look = look;
+    saveLook(look);
+    this.resetOutfit();
   }
 
   update(dt) {
