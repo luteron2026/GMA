@@ -503,8 +503,8 @@ export class World {
     this.plazas.push(patio);
     // Planting and signs out front keep trees and shrubs away
     this.keepClear.push([P(west - 0.5, pOut), P(wing.a1 + 0.5, pOut), P(wing.a1 + 0.5, 10.6), P(west - 0.5, 10.6)]);
-    this.keepClear.push([P(west - 8, 1.5), P(west - 0.5, 1.5), P(west - 0.5, 9), P(west - 8, 9)]);
-    this.keepClear.push([P(wing.a1 - 6, 23.4), P(wing.a1 + 2, 23.4), P(wing.a1 + 2, 28), P(wing.a1 - 6, 28)]);
+    this.keepClear.push([P(west - 4.5, 1.5), P(west - 0.5, 1.5), P(west - 0.5, 10.6), P(west - 4.5, 10.6)]);
+    this.keepClear.push([P(-10.5, 22.6), P(-3.8, 22.6), P(-3.8, 25.8), P(-10.5, 25.8)]); // the 1927 pillar
     this.trophy = { x, y, tx, ty, nx, ny, P, patio, wing, recess, pOut, west };
     this.places.trophy = [P(0, 4)[0], -P(0, 4)[1]];
   }
