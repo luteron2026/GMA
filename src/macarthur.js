@@ -11,9 +11,9 @@
 // - out front by the road: low stacked-stone planter walls with pale caps and a taller stone
 //   planter, two stone pillars with lanterns and crest plaques, a stone-legged bench, beds of
 //   ornamental grasses, dark red flax, golden shrubs and two small trees, a yellow hydrant
-// - the big blue TMU letters ("FOR CHRIST & SCRIPTURE" on the base) on a curved stone wall on
-//   the lawn at the west corner, and across the road a stone pillar with the 1927 crest,
-//   among purple lantana
+// - the big blue TMU letters ("FOR CHRIST & SCRIPTURE" on the base) before a curved stone wall
+//   at the west end of the planting strip (the lawn past it is only a few meters before the
+//   drive), and across the road a stone pillar with the 1927 crest, among purple lantana
 import * as THREE from 'three';
 import { heightAtCampus } from './terrain.js';
 import { mat, GEOM } from './models.js';
@@ -241,6 +241,8 @@ export function buildMacArthurFront(world, boxes) {
   // mulch beds, with concrete walks through at the gaps
   const gapA = [wing.a0 - 1.9, wing.a0 + 0.7]; // between the lantern pillars, by the wing's corner
   const gapB = [1.0, 2.9];
+  const signA = aW + 3.3, signO = 8.9; // the TMU letters, at the west end of the strip facing the road
+  const benchA = -3.2, benchO = 8.4;
   const bed = (a0, a1) => B(MULCH, (a0 + a1) / 2, (oW0 + oW1) / 2, gAt((a0 + a1) / 2, (oW0 + oW1) / 2) + 0.03, a1 - a0, 0.08, oW1 - oW0);
   bed(aW, gapA[0]); bed(gapA[1], gapB[0]); bed(gapB[1], aE);
   for (const [a0, a1] of [gapA, gapB]) B(CONCRETE, (a0 + a1) / 2, (oW0 + oW1 + 0.4) / 2, gAt((a0 + a1) / 2, 8.5) + 0.04, a1 - a0, 0.08, oW1 - oW0 + 0.4);
@@ -251,7 +253,7 @@ export function buildMacArthurFront(world, boxes) {
     B(CAP, am, oW0 + 0.22, gw + 0.55, a1 - a0 + 0.06, 0.1, 0.52);
     rect(a0, a1, oW0, oW0 + 0.45, 'wall', gw + 0.6);
   };
-  lowWall(aW, gapA[0] - 0.5); lowWall(gapA[1] + 0.5, gapB[0]); lowWall(gapB[1], aE - 5.2);
+  lowWall(signA + 3.3, gapA[0] - 0.5); lowWall(gapA[1] + 0.5, gapB[0]); lowWall(gapB[1], aE - 5.2);
   // the taller stone planter box at the east end, with a small tree in it
   {
     const p0 = aE - 5.2, p1 = aE, q0 = oW0, q1 = oW1 - 0.7, gp = gAt((p0 + p1) / 2, (q0 + q1) / 2), h = gp + 1.05;
@@ -279,7 +281,7 @@ export function buildMacArthurFront(world, boxes) {
   }
   // a stone-legged bench in the bed, facing the road
   {
-    const a = (aW + gapA[0]) / 2 + 1.5, o = 8.2, gb = gAt(a, o);
+    const a = benchA, o = benchO, gb = gAt(a, o);
     for (const s of [-0.75, 0.75]) stone(a + s, o, 0.42, 0.45, gb - 0.05, gb + 0.42);
     B(CONCRETE, a, o, gb + 0.47, 2.1, 0.1, 0.52);
     rect(a - 1.05, a + 1.05, o - 0.26, o + 0.26, 'bench', gb + 0.55);
@@ -308,7 +310,8 @@ export function buildMacArthurFront(world, boxes) {
       if (inGap(a)) continue;
       for (const o of [7.5, 8.6, 9.7]) {
         const ja = a + (rnd() - 0.5) * 0.4, jo = o + (rnd() - 0.5) * 0.3;
-        if (Math.abs(ja - ((aW + gapA[0]) / 2 + 1.5)) < 1.4 && Math.abs(jo - 8.2) < 0.6) continue; // the bench
+        if (Math.abs(ja - benchA) < 1.4 && Math.abs(jo - benchO) < 0.6) continue; // the bench
+        if (Math.abs(ja - signA) < 2.7) continue; // the TMU sign
         const r = rnd();
         if (o > 9.5 && r < 0.6) shrub(ja, jo, 0.8 + rnd() * 0.4);
         else if (r < 0.28) flax(ja, jo, 0.8 + rnd() * 0.4);
@@ -322,7 +325,7 @@ export function buildMacArthurFront(world, boxes) {
       list.forEach(([x, y, z, s, r], k) => inst.setMatrixAt(k, m4.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, r), new THREE.Vector3(s, s, s))));
       scene.add(inst);
     });
-    smallTree(aW + 3.2, 9.0, gAt(aW + 3.2, 9.0), 4.6);
+    smallTree(west - 2.2, 8.5, gAt(west - 2.2, 8.5), 4.6); // on the bit of lawn by the drive
   }
   // a yellow fire hydrant by the road
   {
@@ -334,19 +337,19 @@ export function buildMacArthurFront(world, boxes) {
     circle(a, o, 0.25, 'hydrant', gh + 0.8);
   }
 
-  // ---- the TMU letters on the lawn at the west corner ----
+  // ---- the TMU letters at the west end of the planting strip, facing the road ----
   {
-    const a = west - 4.6, o = 6.2, gs = gAt(a, o);
+    const a = signA, o = signO, gs = gAt(a, o);
     // curved stacked-stone wall behind, opening toward the road
     for (let k = -4; k <= 4; k++) {
-      const th = (k / 4) * 1.1, r = 3.7;
-      const sa = a + Math.sin(th) * r, so = o - 1.2 - Math.cos(th) * r * 0.55;
+      const th = (k / 4) * 1.1, r = 3.0;
+      const sa = a + Math.sin(th) * r, so = o - 0.85 - Math.cos(th) * r * 0.35;
       const [x, y] = P(sa, so), gw = gAt(sa, so);
       const m = stoneBox(0.85, 0.75, 0.5, stoneMat);
       m.position.set(x, gw + 0.3, -y); m.rotation.y = wallA - th * 0.7; m.castShadow = shadows; scene.add(m);
       B(CAP, sa, so, gw + 0.71, 0.9, 0.08, 0.56);
     }
-    rect(a - 3.9, a + 3.9, o - 3.6, o - 1.0, 'wall', gs + 0.8);
+    rect(a - 3.1, a + 3.1, o - 2.0, o - 1.25, 'wall', gs + 0.8);
     // the navy base with the motto, and the letters on it
     B(0x1d3a7a, a, o, gs + 0.25, 4.8, 0.5, 0.55);
     plane(4.7, 0.45, new THREE.MeshLambertMaterial({ map: mottoTexture() }), a, o + 0.28, gs + 0.25);
