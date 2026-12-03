@@ -25,8 +25,6 @@ export const ENCLOSED_STRUCTURES = [
   [-6.2, 99.8], // Kinesiology Center
 ];
 
-// LiDAR structures that are open gazebos (by a point inside): the Oaks Pavilion, the
-// octagonal gazebo on the Under the Oaks lawn the university's printed map draws
-export const GAZEBOS = [
-  [6.7, -66.7], // Oaks Pavilion
-];
+// The LiDAR structure that is the Oaks Pavilion (a point inside it): the timber gable
+// pavilion on the Under the Oaks lawn, built in pavilion.js
+export const OAKS_PAVILION = [6.7, -66.7];

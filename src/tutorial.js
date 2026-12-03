@@ -56,7 +56,7 @@ export class Tutorial {
       {
         id: 'sin',
         info: true,
-        text: 'Careful out there: <b>sins</b> (knocking people down, ramming cars, bonking classmates with Bibles) raise your red <b>SIN ★</b> level, top right. More stars, more demons, like the police in a certain other game. Lose them, do a good deed (−1 ★), or <b>repent</b> at Placerita Bible Church or the cross on Prayer Hill.',
+        text: 'Careful out there: <b>sins</b> (knocking people down, ramming cars, bonking classmates with Bibles) raise your red <b>SIN ★</b> level, top right. More stars, more <b>Campus Safety</b> officers on your tail, like the police in a certain other game. Lose them, do a good deed (−1 ★), or <b>repent</b> at Placerita Bible Church or the cross on Prayer Hill.',
       },
       {
         id: 'missions',

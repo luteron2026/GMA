@@ -60,9 +60,33 @@ export function heightAtCampus(x, y) {
   return inCore(x, y) ? coreHeight(x, y) : outerHeight(x, y);
 }
 
-// Ground height at a world-space point (x, z)
+// Raised floors you walk up onto (a stage, a pad): campus polygons with a top height. Only
+// people, cars and the camera see them (groundY); the terrain mesh and everything laid on
+// it use the bare ground (heightAtCampus).
+const PLATFORMS = [];
+export function addPlatform(poly, top) {
+  const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+  PLATFORMS.push({ poly, top, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
+}
+
+function inPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// Ground height at a world-space point (x, z), raised floors included
 export function groundY(x, z) {
-  return heightAtCampus(x, -z);
+  const y = -z;
+  let h = heightAtCampus(x, y);
+  for (const p of PLATFORMS) {
+    if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1 || p.top <= h) continue;
+    if (inPoly(x, y, p.poly)) h = p.top;
+  }
+  return h;
 }
 
 // Shrub cover 0..1 at a campus-space point

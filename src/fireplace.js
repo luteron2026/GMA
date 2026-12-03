@@ -47,7 +47,7 @@ export function planDixonFireplace(world) {
 }
 
 let stoneTex = null;
-function stoneTexture() {
+export function stoneTexture() {
   if (stoneTex) return stoneTex;
   // One 1 m tile of stacked fieldstone: irregular courses of warm gray-brown stones
   const c = document.createElement('canvas');
@@ -85,7 +85,7 @@ function stoneTexture() {
 }
 
 // A box with its texture repeated once per meter on every face
-function stoneBox(w, h, d, material) {
+export function stoneBox(w, h, d, material) {
   const geo = new THREE.BoxGeometry(w, h, d);
   const uv = geo.getAttribute('uv');
   const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; // +x -x +y -y +z -z

@@ -286,7 +286,7 @@ export function buildSurfaces(world) {
   // Pickleball and volleyball courts
   if (world.courts) paintCourts(S, world.courts);
 
-  // Helipad beside the Reese Center lot: a concrete pad with an asphalt edge, and a yellow
+  // Helipad south of the Reese Center: a concrete pad with an asphalt edge, and a yellow
   // ring around a white H
   if (world.places.helipad) {
     const [hx, hz, ha] = world.places.helipad;
@@ -526,9 +526,8 @@ export function planWalkways(world, doorEdge) {
   }
   // The pickleball court gate gets a walk too
   if (world.courts?.block) {
-    const bl = world.courts.block, g = bl.gatePoint;
-    const dx = g[0] - bl.cx, dy = g[1] - bl.cy, L = Math.hypot(dx, dy);
-    connect(g, [g[0] + (dx / L) * 2, g[1] + (dy / L) * 2]);
+    const bl = world.courts.block, [gu, gv] = bl.fence.gateUV;
+    connect(bl.gatePoint, bl.P(gu, gv + Math.sign(gv) * 2.6)); // straight out of the gate
   }
 
   // 2. Sidewalks along campus drives, wherever there's room
