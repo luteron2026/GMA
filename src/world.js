@@ -571,20 +571,24 @@ export class World {
       return [cx, cy];
     };
     const nearBuilding = (x, y, m) => this.buildings.some((b) => pointInPoly(x, y, b.poly) || distToPolyline(x, y, b.poly, true) < m);
-    // Helipad: its own concrete pad on open, level ground beside the Reese Center lot (not in
-    // the lot, where it took the place of whole rows of stalls), with room for the rotor and
-    // clear of walks, drives, buildings, carports, sports fields and the LiDAR trees
-    const [ex, ey] = W(this.places.eastLot); // back to campus space
+    // Helipad: its own concrete pad on open, level ground at Plant Operations (the facilities
+    // yard by the stadium), with room for the rotor and clear of walks, drives, buildings,
+    // carports, sports fields and the LiDAR trees
+    const po = CAMPUS.buildings.find((b) => b.id === 'plantops');
+    const [ex, ey] = po ? [po.obb[0], po.obb[1]] : W(this.places.eastLot); // campus space
     const fields = CAMPUS.lawns.filter((l) => ['pitch', 'court', 'turf', 'sand', 'field'].includes(l.kind)).map((l) => l.poly);
-    const lotEdge = (x, y) => Math.min(...CAMPUS.lots.map((l) => (pointInPoly(x, y, l.poly) ? 0 : distToPolyline(x, y, l.poly, true))));
+    const drives = CAMPUS.roads.filter((r) => r.kind !== 'path' && r.kind !== 'trail');
+    const onDrive = (x, y, m) => drives.some((r) => distToPolyline(x, y, r.pts) < r.width / 2 + m) ||
+      CAMPUS.lots.some((l) => pointInPoly(x, y, l.poly) || distToPolyline(x, y, l.poly, true) < m);
     let pad = null, best = Infinity;
-    for (let gx = ex - 80; gx <= ex + 80; gx += 2) {
-      for (let gy = ey - 80; gy <= ey + 80; gy += 2) {
+    for (let gx = ex - 70; gx <= ex + 70; gx += 1.5) {
+      for (let gy = ey - 70; gy <= ey + 70; gy += 1.5) {
         if (!inCore(gx, gy) || !CAMPUS.campus.some((c) => pointInPoly(gx, gy, c))) continue;
-        if (this.pavedAt(gx, gy, 7.5) || nearBuilding(gx, gy, 10)) continue;
+        // (on the yard's concrete is fine: the pad paints over walks, but not drives or lots)
+        if (onDrive(gx, gy, 6) || nearBuilding(gx, gy, 7.8)) continue; // the pad is 7.7 m across the rim
         // Away from the streets, where the power lines run
         if (CAMPUS.roads.some((r) => r.kind === 'street' && distToPolyline(gx, gy, r.pts) < r.width / 2 + 16)) continue;
-        if (fields.some((f) => pointInPoly(gx, gy, f) || distToPolyline(gx, gy, f, true) < 8)) continue;
+        if (fields.some((f) => pointInPoly(gx, gy, f) || distToPolyline(gx, gy, f, true) < 5.5)) continue;
         if (STRUCTURES.some(([sx, sy, len, wid]) => Math.hypot(sx - gx, sy - gy) < Math.max(len, wid) / 2 + 8)) continue;
         // Level: the ground under the pad varies by less than a meter
         let lo = Infinity, hi = -Infinity;
@@ -600,24 +604,14 @@ export class World {
           const d = Math.hypot(t[0] - gx, t[1] - gy) - t[3];
           if (d < 7.5) trees++; else if (d < 12) near++;
         }
-        // Close to the lot, so it's a short walk from the cars
-        const score = trees * 25 + near * 3 + (hi - lo) * 8 + lotEdge(gx, gy) + Math.hypot(gx - ex, gy - ey) * 0.05;
+        // As close to the Plant Ops building as it fits
+        const score = trees * 25 + near * 3 + (hi - lo) * 8 + Math.hypot(gx - ex, gy - ey) * 3;
         if (score < best) { best = score; pad = [gx, gy]; }
       }
     }
     if (!pad) pad = [ex, ey];
-    // Nose pointing away from the lot, out over the open ground
-    let near = null, nd = Infinity;
-    for (const l of CAMPUS.lots) {
-      for (let i = 0; i < l.poly.length; i++) {
-        const [ax, ay] = l.poly[i], [bx, by] = l.poly[(i + 1) % l.poly.length];
-        const ux = bx - ax, uy = by - ay, L2 = ux * ux + uy * uy || 1e-9;
-        const t = Math.max(0, Math.min(1, ((pad[0] - ax) * ux + (pad[1] - ay) * uy) / L2));
-        const px = ax + ux * t, py = ay + uy * t, d = Math.hypot(pad[0] - px, pad[1] - py);
-        if (d < nd) { nd = d; near = [px, py]; }
-      }
-    }
-    const ang = near ? Math.atan2(pad[0] - near[0], -(pad[1] - near[1])) : 0;
+    // Nose pointing away from the building, out over the open ground
+    const ang = Math.atan2(pad[0] - ex, -(pad[1] - ey));
     this.places.helipad = [pad[0], -pad[1], ang];
     // Tank: open lawn at North Campus, off the walks and clear of the buildings
     const [nx, ny] = W(this.places.northLawn);

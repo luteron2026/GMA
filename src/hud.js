@@ -125,7 +125,7 @@ export class HUD {
       if (e.dead) continue;
       const [x, y, edge] = clampEdge(toMini(e.x, e.z));
       if (edge) continue;
-      ctx.fillStyle = e.kind === 'caster' ? '#a95ae0' : '#e0241b';
+      ctx.fillStyle = e.human ? '#2f6fe8' : e.kind === 'caster' ? '#a95ae0' : '#e0241b';
       ctx.beginPath(); ctx.arc(x, y, e.radius > 2 ? 6 : e.radius > 0.8 ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
     }
     // Professors: small maroon dots, so you can find office hours
@@ -182,7 +182,7 @@ export class HUD {
       this.starsEl.innerHTML = html;
       this.starsEl.classList.toggle('pulse', stars > 0);
     }
-    // Stars blink while the demons are losing track of you, like GTA's
+    // Stars blink while Campus Safety is losing track of you, like GTA's
     this.starsEl.classList.toggle('evading', g.evading);
     const c = Math.floor(g.save.credits);
     if (c !== this.lastCredits) {

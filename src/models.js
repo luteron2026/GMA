@@ -474,6 +474,50 @@ function makeHeli(g, body, dark, glass, light, red) {
   return g;
 }
 
+// ---------- Campus Safety ----------
+
+// A Campus Safety officer: navy uniform and cap with a gold badge. kind 'officer' wears a
+// hi-vis vest, 'sergeant' (bigger, takes two hits) a white shirt, and 'writer' (keeps its
+// distance and throws parking tickets) carries a citation pad.
+export function makeOfficer(kind = 'officer', rng = Math.random) {
+  const look = { ...randomLook(rng), shirt: kind === 'sergeant' ? 0xf2f2ee : 0x1d2b4f, pants: 0x1a2238, longHair: false };
+  const g = makePerson(look);
+  const p = g.userData.parts;
+  const navy = mat(0x1d2b4f), gold = mat(0xd4af37, { emissive: 0x3a2a00 });
+  // Cap with a brim, and the badge on the chest
+  part(G.box, navy, 0.38, 0.12, 0.37, 0, 0.23, -0.01, p.head);
+  part(G.box, mat(0x121a30), 0.36, 0.03, 0.16, 0, 0.18, 0.24, p.head, false);
+  part(G.box, gold, 0.07, 0.05, 0.02, 0, 0.26, 0.19, p.head, false);
+  part(G.box, gold, 0.08, 0.09, 0.02, -0.14, 1.4, 0.16, g, false);
+  // Duty belt with a radio
+  part(G.box, mat(0x111111), 0.54, 0.08, 0.32, 0, 0.95, 0, g, false);
+  part(G.box, mat(0x222222), 0.08, 0.14, 0.06, 0.2, 0.98, 0.17, g, false);
+  if (kind === 'officer') {
+    // Hi-vis vest over the uniform, with reflective stripes
+    const vest = mat(0xc8e83a);
+    part(G.box, vest, 0.55, 0.5, 0.33, 0, 1.28, 0, g);
+    part(G.box, mat(0xe8e8e8, { emissive: 0x333333 }), 0.56, 0.05, 0.34, 0, 1.14, 0, g, false);
+  } else if (kind === 'sergeant') {
+    part(G.box, navy, 0.09, 0.3, 0.02, 0, 1.3, 0.16, g, false); // tie
+    for (const sx of [-1, 1]) part(G.box, gold, 0.17, 0.03, 0.19, 0, -0.02, 0, sx < 0 ? p.armL : p.armR, false); // stripes
+  } else {
+    // Citation pad and pen in the left hand
+    part(G.box, mat(0xf7c1d0), 0.16, 0.04, 0.22, 0, -0.6, 0.08, p.armL, false);
+    part(G.box, mat(0xffffff), 0.14, 0.045, 0.2, 0, -0.58, 0.08, p.armL, false);
+  }
+  g.userData.officer = true;
+  return g;
+}
+
+// A pink parking ticket, folded, spinning through the air
+export function makeTicket() {
+  const g = new THREE.Group();
+  part(G.box, mat(0xf7a8c0, { emissive: 0x401020 }), 0.5, 0.04, 0.32, 0, 0, 0, g, false);
+  part(G.box, mat(0xffffff), 0.44, 0.045, 0.06, 0, 0, -0.06, g, false);
+  part(G.box, mat(0xffffff), 0.44, 0.045, 0.04, 0, 0, 0.07, g, false);
+  return g;
+}
+
 // ---------- Spiritual opposition ----------
 
 export function makeImp(color = 0xc4261d) {

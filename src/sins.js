@@ -1,6 +1,6 @@
-// Sins and the demons they bring, GTA style: every sin raises your SIN level (0-5 stars).
-// The higher it is, the more demons come after you, and the faster and nastier they get.
-// It wears off once you've gone a while without sinning and shaken off the demons; a good
+// Sins and the Campus Safety officers they bring, GTA style: every sin raises your SIN level
+// (0-5 stars). The higher it is, the more officers come after you, and the faster and tougher
+// they get. It wears off once you've gone a while without sinning and shaken them off; a good
 // deed knocks off a star, and repenting at Placerita Bible Church or the cross on Prayer
 // Hill clears it all.
 //
@@ -29,12 +29,16 @@ export const SINS = {
     name: 'Ran over a classmate', stars: 2, credits: 25, cd: 2,
     lines: ['You knocked a student flat. They\'ll be fine. Your conscience won\'t.', '"Love your neighbor" does not mean "tap your neighbor with a sedan."', 'A student went down. Somewhere, a dean just sat up in bed.'],
   },
+  hitOfficer: {
+    name: 'Ran over a Campus Safety officer', stars: 1, credits: 15, cd: 2,
+    lines: ['That officer was just doing their job. Now they\'re doing paperwork about you.', 'You flattened Campus Safety. The guard shack has your plate number.', '"Resisting a golf-cart-based authority" is going in your file.'],
+  },
   hitProf: {
     name: 'Ran over a professor', stars: 3, credits: 40, cd: 2,
     lines: ['You flattened a professor. Tenure won\'t protect you from this.', 'A professor is down. So is your chance of an A.', 'The professor\'s grading pen went flying. So did your reputation.'],
   },
 };
 
-// How many demons hunt you at each SIN level, and how quickly they pop up
-export const DEMONS_AT = [0, 2, 4, 6, 8, 11];
+// How many Campus Safety officers hunt you at each SIN level, and how quickly they show up
+export const OFFICERS_AT = [0, 2, 4, 6, 8, 11];
 export const SPAWN_EVERY = [3, 2.2, 1.9, 1.6, 1.3, 1.0];

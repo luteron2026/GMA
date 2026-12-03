@@ -1,4 +1,4 @@
-import { makeImp, makeBoss, makeBible, makeFireball } from './models.js';
+import { makeImp, makeBoss, makeBible, makeFireball, makeOfficer, makeTicket, animatePerson } from './models.js';
 import { angleDiff } from './physics.js';
 import { groundY } from './terrain.js';
 
@@ -14,6 +14,7 @@ export class Imp {
     this.size = this.kind === 'brute' ? 1.55 : 1;
     this.armor = this.kind === 'brute' ? 1 : 0;
     this.castCd = 2 + Math.random() * 2;
+    this.ranged = this.kind === 'caster'; // keeps its distance and throws things
     this.bite = opts.gentle ? 3 : this.kind === 'brute' ? 14 : 9;
     game.scene.add(this.mesh);
     this.x = x; this.z = z;
@@ -63,9 +64,7 @@ export class Imp {
     this.t += dt;
     if (this.dead) {
       this.fadeT -= dt;
-      this.mesh.scale.setScalar(Math.max(0.01, this.fadeT * 2 * this.size));
-      this.mesh.position.y += dt * 4;
-      this.mesh.rotation.y += dt * 12;
+      this.animateGone(dt);
       return this.fadeT > 0;
     }
     if (this.spawnT > 0) {
@@ -81,6 +80,7 @@ export class Imp {
       this.stunT -= dt;
       this.mesh.rotation.z = Math.sin(this.t * 10) * 0.25;
       this.mesh.position.set(this.x, groundY(this.x, this.z), this.z);
+      this.animateDizzy();
       if (this.stunT <= 0) { this.state = 'chase'; this.mesh.rotation.z = 0; }
       return true;
     }
@@ -92,14 +92,14 @@ export class Imp {
       if (d > 70) { this.banish(true); }
     } else {
       want = Math.atan2(dx, dz);
-      if (this.kind === 'caster') {
+      if (this.ranged) {
         // Hang back and lob fireballs
         if (d < 9) want += Math.PI;
         else if (d < 16) speed = 0;
         this.castCd -= dt;
         if (this.castCd <= 0 && d < 24 && !(p.vehicle && p.vehicle.airborne)) {
           this.castCd = 3.5 + Math.random() * 2;
-          g.spawnFireball(this.x, this.z, Math.atan2(dx, dz), 8);
+          this.throwAt(Math.atan2(dx, dz));
         }
       }
     }
@@ -116,23 +116,44 @@ export class Imp {
       const v = p.vehicle;
       const reach = (v ? v.spec.width / 2 + 1.1 : 1.5) + (this.size - 1) * 0.6;
       if (v && Math.abs(v.speed) > 5 && this.hitsVehicle(v)) {
-        if (this.armor > 0 && !v.spec.heavy) { this.stun(); g.shake(0.3); } else this.banish();
+        if (this.armor > 0 && !v.spec.heavy) { this.stun(); g.shake(0.3); } else this.ranOver();
         g.shake(0.2);
       } else if (d < reach && this.attackCd <= 0) {
         this.attackCd = 1.1;
         // Out in the open on a bike or scooter, you take the full hit
         p.hurt(v && !v.spec.rider ? Math.ceil(this.bite * 0.55) : this.bite, null);
-        g.audio.imp();
+        this.onCatch();
       }
     }
-    // Hop + flap
+    this.animate(speed, dt);
+    return true;
+  }
+
+  // ---- what makes an imp an imp (Officer below overrides these)
+
+  ranOver() { this.banish(); }
+
+  onCatch() { this.game.audio.imp(); }
+
+  throwAt(dir) { this.game.spawnFireball(this.x, this.z, dir, 8); }
+
+  // Hop + flap
+  animate() {
     const hop = Math.abs(Math.sin(this.t * 9)) * 0.35 * this.size;
     this.mesh.position.set(this.x, groundY(this.x, this.z) + hop, this.z);
     this.mesh.rotation.y = this.heading;
     const parts = this.mesh.userData.parts;
     parts.wingL.rotation.y = Math.sin(this.t * 20) * 0.6;
     parts.wingR.rotation.y = -Math.sin(this.t * 20) * 0.6;
-    return true;
+  }
+
+  animateDizzy() {}
+
+  // Banished: spins up and away
+  animateGone(dt) {
+    this.mesh.scale.setScalar(Math.max(0.01, this.fadeT * 2 * this.size));
+    this.mesh.position.y += dt * 4;
+    this.mesh.rotation.y += dt * 12;
   }
 
   hitsVehicle(v) {
@@ -143,6 +164,94 @@ export class Imp {
   }
 
   dispose() { this.game.scene.remove(this.mesh); }
+}
+
+// Campus Safety: who comes after you when your SIN level goes up (GTA's police). Same chase as
+// an imp, but on foot like everyone else: 'officer' (hi-vis vest), 'sergeant' (bigger, takes
+// two hits, hits harder) and 'writer' (hangs back and throws parking tickets). A Bible to the
+// face makes them dizzy; while they're dizzy, a kick, a stomp or another Bible and they give
+// up the chase. Running one over is a sin of its own.
+const CATCH_LINES = ['"Stop right there!"', '"Campus Safety! Hold it!"', '"You\'re not in trouble... yet."', '"Ma\'am! Sir! Student! Stop!"',
+  '"We have you on the Reese Center camera."', '"Don\'t make me call your RA."', '"That\'s a citation."'];
+const GIVE_UP_LINES = ['radios in: "Lost visual."', 'needs a minute.', 'sits down on the curb.', 'is filing a report instead.', 'goes back to the guard shack.'];
+
+export class Officer extends Imp {
+  constructor(game, x, z, opts = {}) {
+    const kind = { brute: 'sergeant', caster: 'writer' }[opts.kind] || opts.kind || 'officer';
+    super(game, x, z, { ...opts, kind });
+    game.scene.remove(this.mesh);
+    this.mesh = makeOfficer(kind);
+    game.scene.add(this.mesh);
+    this.human = true;
+    this.size = kind === 'sergeant' ? 1.2 : 1;
+    this.mesh.scale.setScalar(this.size);
+    this.radius = 0.5 * this.size;
+    this.armor = kind === 'sergeant' ? 1 : 0;
+    this.bite = opts.gentle ? 3 : kind === 'sergeant' ? 12 : 8;
+    this.speed = (opts.speed ?? 5.2) * (kind === 'sergeant' ? 0.85 : kind === 'writer' ? 0.9 : 1);
+    this.ranged = kind === 'writer';
+    this.spawnT = 0; // they run in from off screen, they don't pop out of the ground
+    this.fall = 0;
+    this.throwT = 0;
+  }
+
+  // Ran down by a car: knocked flat, and that's a sin too
+  ranOver() {
+    if (this.dead) return;
+    this.game.sin('hitOfficer');
+    this.banish();
+  }
+
+  banish(silent = false) {
+    if (this.dead) return;
+    this.dead = true;
+    this.fadeT = silent ? 0.4 : 1.6;
+    this.walkedOff = silent; // (out of sight: just gone)
+    if (!silent) {
+      this.game.audio.hit();
+      this.game.onImpBanished(this);
+    }
+  }
+
+  onCatch() {
+    const g = this.game;
+    g.audio.whistle();
+    if ((g.officerLineT || 0) < g.t) {
+      g.officerLineT = g.t + 7;
+      g.toast(`🚓 ${CATCH_LINES[Math.floor(Math.random() * CATCH_LINES.length)]}`);
+    }
+  }
+
+  throwAt(dir) { this.game.spawnTicket(this.x, this.z, dir); this.throwT = 0.3; }
+
+  animate(speed, dt) {
+    const p = this.mesh.userData.parts;
+    this.throwT -= dt;
+    animatePerson(this.mesh, this.t * 11, speed > 0.1 ? Math.min(1, speed / 4) : 0, { throwing: this.throwT > 0 });
+    const bob = speed > 0.1 ? Math.abs(Math.sin(this.t * 11)) * 0.06 : 0;
+    this.mesh.position.set(this.x, groundY(this.x, this.z) + bob, this.z);
+    this.mesh.rotation.set(speed > 2 ? 0.12 : 0, this.heading, 0); // leaning into the run
+    if (this.kind === 'writer' && speed <= 0.1) p.armL.rotation.x = -0.9; // writing you up
+  }
+
+  animateDizzy() {
+    const p = this.mesh.userData.parts;
+    animatePerson(this.mesh, 0, 0);
+    p.armL.rotation.z = 0.5 + Math.sin(this.t * 8) * 0.3;
+    p.armR.rotation.z = -0.5 - Math.sin(this.t * 8) * 0.3;
+  }
+
+  // Giving up: tips over onto the grass, then heads off (fades)
+  animateGone(dt) {
+    if (this.walkedOff) { this.mesh.scale.setScalar(Math.max(0.01, this.size * this.fadeT / 0.4)); return; }
+    this.fall = Math.min(1, this.fall + dt * 4);
+    animatePerson(this.mesh, 0, 0, { down: true });
+    this.mesh.position.set(this.x, groundY(this.x, this.z) + 0.25 * this.fall, this.z);
+    this.mesh.rotation.set(-Math.PI / 2 * this.fall, this.heading, 0);
+    if (this.fadeT < 0.4) this.mesh.scale.setScalar(Math.max(0.01, this.size * this.fadeT / 0.4));
+  }
+
+  static giveUpLine() { return GIVE_UP_LINES[Math.floor(Math.random() * GIVE_UP_LINES.length)]; }
 }
 
 export class Boss {
@@ -276,11 +385,11 @@ export class Projectile {
     this.game = game;
     this.kind = kind;
     this.dmg = opts.dmg ?? 16;
-    this.mesh = kind === 'bible' ? makeBible() : makeFireball();
+    this.mesh = kind === 'bible' ? makeBible() : kind === 'ticket' ? makeTicket() : makeFireball();
     game.scene.add(this.mesh);
     this.x = x; this.z = z;
     this.y = groundY(x, z) + (kind === 'bible' ? 1.4 + (opts.lift || 0) : 2);
-    const sp = kind === 'bible' ? 24 : 13;
+    const sp = kind === 'bible' ? 24 : kind === 'ticket' ? 15 : 13;
     this.vx = Math.sin(dir) * sp; this.vz = Math.cos(dir) * sp;
     this.vy = kind === 'bible' ? 2.5 : 0;
     this.life = kind === 'bible' ? 1.1 : 3;
@@ -293,10 +402,10 @@ export class Projectile {
     this.x += this.vx * dt; this.z += this.vz * dt;
     const gy = groundY(this.x, this.z);
     if (this.kind === 'bible') { this.vy -= 9 * dt; this.y = Math.max(gy + 0.2, this.y + this.vy * dt); }
-    else this.y = gy + 2; // fireballs skim the ground
+    else this.y = gy + (this.kind === 'ticket' ? 1.3 : 2); // fireballs and tickets skim the ground
     this.spin += dt * 14;
     this.mesh.position.set(this.x, this.y, this.z);
-    this.mesh.rotation.set(this.kind === 'bible' ? this.spin : 0, this.spin * 0.5, 0);
+    this.mesh.rotation.set(this.kind === 'bible' ? this.spin : 0, this.spin * (this.kind === 'ticket' ? 1.5 : 0.5), 0);
     if (g.world.colliders.pointBlocked(this.x, this.z, 0.1)) return false;
     if (this.kind === 'bible') {
       for (const e of g.allEnemies()) {

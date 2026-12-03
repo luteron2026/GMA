@@ -6,7 +6,7 @@ import { HUD } from './hud.js';
 import { Player } from './player.js';
 import { Vehicle, vehicleContacts } from './vehicles.js';
 import { NPC } from './npcs.js';
-import { Imp, Projectile } from './enemies.js';
+import { Imp, Officer, Projectile } from './enemies.js';
 import { Missions } from './missions.js';
 import { loadSave, writeSave, clearSave, hasProgress } from './save.js';
 import { VEHICLE_TYPES } from './models.js';
@@ -16,7 +16,7 @@ import { Pickleball, Volleyball } from './sports.js';
 import { Soccer } from './soccer.js';
 import { Interior, INTERIORS } from './interiors.js';
 import { Professor, PROFS } from './profs.js';
-import { SINS, DEMONS_AT, SPAWN_EVERY } from './sins.js';
+import { SINS, OFFICERS_AT, SPAWN_EVERY } from './sins.js';
 import { Tutorial } from './tutorial.js';
 
 const BORROW_LINES = [
@@ -220,8 +220,7 @@ export class Game {
       v.home = { x, z, heading: sh };
       this.vehicles.push(v);
     }
-    // The ROTC-surplus tank on the North Campus lawn, and the chopper on its pad in the
-    // Reese Center lot
+    // The ROTC-surplus tank on the North Campus lawn, and the chopper on its pad at Plant Ops
     const tk = w.places.tankSpot;
     this.spawnVehicle('tank', tk[0], tk[1], tk[2]);
     const hp = w.places.helipad;
@@ -362,10 +361,10 @@ export class Game {
 
   // ---------- state ----------
 
-  // SIN level, 0-5 stars (GTA's wanted level, with demons for police)
+  // SIN level, 0-5 stars (GTA's wanted level, with Campus Safety for police)
   get stars() { return Math.min(5, Math.floor(this.heat)); }
 
-  // Losing them: once you've gone a while without sinning and no demon is right on you,
+  // Losing them: once you've gone a while without sinning and no officer is right on you,
   // the stars blink and start to wear off
   get evading() {
     if (this.heat <= 0 || this.calmT < 12) return false;
@@ -387,8 +386,8 @@ export class Game {
     if (this.stars > before) {
       this.audio.sin();
       this.spawnCd = Math.min(this.spawnCd, 0.3); // they're coming
-      if (this.stars >= 3 && before < 3) this.hud.big('★'.repeat(this.stars), 'The demons are coming in force. Lose them, or repent.', 'red');
-      else if (before === 0) this.toast('Sin draws <b>demons</b>. The more stars, the more come after you. Lose them, do good, or repent at the church.');
+      if (this.stars >= 3 && before < 3) this.hud.big('★'.repeat(this.stars), 'Campus Safety is coming in force. Lose them, or repent.', 'red');
+      else if (before === 0) this.toast('Sin draws <b>Campus Safety</b> 🚓. The more stars, the more officers come after you. Lose them, do good, or repent at the church.');
     }
     this.emit('sin', kind);
   }
@@ -399,7 +398,7 @@ export class Game {
     this.calmT = 99;
     this.clearImps(false);
     this.audio.repent();
-    this.hud.big('FORGIVEN', `You repented at ${where}. The demons scatter.`, 'gold');
+    this.hud.big('FORGIVEN', `You repented at ${where}. Campus Safety calls off the search.`, 'gold');
   }
 
   updateWanted(dt) {
@@ -407,7 +406,7 @@ export class Game {
     if (this.missions.noAmbient) return;
     const had = this.stars;
     if (this.evading) this.heat = Math.max(0, this.heat - dt / 9);
-    if (had > 0 && this.stars === 0) this.toast('😇 The demons lost track of you. Sin level clear.');
+    if (had > 0 && this.stars === 0) this.toast('😇 Campus Safety lost track of you. Sin level clear.');
   }
 
   // Small event bus (the tutorial listens to it)
@@ -508,7 +507,7 @@ export class Game {
       setTimeout(() => this.toast(`Welcome back! <b>${this.save.credits.toLocaleString()}</b> Chapel Credits · ${n}/${this.missions.defs.length} missions done.`), 600);
     } else {
       setTimeout(() => this.toast('Welcome to Placerita Canyon! Help students (<b>!</b>) to earn <b>Chapel Credits</b>.'), 800);
-      setTimeout(() => this.toast('Yellow markers on the map are missions. Sin draws demons, so mind the crosswalks.'), 4500);
+      setTimeout(() => this.toast('Yellow markers on the map are missions. Sin draws Campus Safety, so mind the crosswalks.'), 4500);
     }
   }
 
@@ -579,6 +578,7 @@ export class Game {
 
   spawnBible(x, z, dir, lift = 0) { this.projectiles.push(new Projectile(this, 'bible', x, z, dir, { lift })); }
   spawnFireball(x, z, dir, dmg) { this.projectiles.push(new Projectile(this, 'fire', x, z, dir, { dmg })); }
+  spawnTicket(x, z, dir) { this.projectiles.push(new Projectile(this, 'ticket', x, z, dir, { dmg: 6 })); }
 
   spawnImpsAround(cx, cz, n, radius, tag = null) {
     for (let i = 0; i < n; i++) {
@@ -596,6 +596,11 @@ export class Game {
   }
 
   onImpBanished(imp) {
+    if (imp.human) {
+      // Shaking off Campus Safety is no deed: no credits, it just buys you time
+      if ((this.officerLineT || 0) < this.t) { this.officerLineT = this.t + 5; this.toast(`🚓 The officer ${Officer.giveUpLine()}`); }
+      return;
+    }
     this.save.banished++;
     this.addCredits(10);
     this.missions.onImpBanished(imp);
@@ -610,12 +615,12 @@ export class Game {
     this.toast(msg);
   }
 
-  // Demons hunt you according to your SIN level: more of them, faster, and at three stars and
-  // up, fire-throwers and brutes among them
+  // Campus Safety hunts you according to your SIN level: more officers, faster, and at three
+  // stars and up, ticket-writers and sergeants among them
   ambientImps(dt) {
     if (this.missions.noAmbient) return;
     const st = this.stars;
-    const want = DEMONS_AT[st];
+    const want = OFFICERS_AT[st];
     const ambient = this.imps.filter((i) => !i.dead && !i.tag && i.state !== 'flee');
     this.spawnCd -= dt;
     if (ambient.length < want && this.spawnCd <= 0) {
@@ -626,8 +631,8 @@ export class Game {
         const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
         if (!this.world.inBounds(x, z, 3) || this.world.colliders.pointBlocked(x, z, 1)) continue;
         const roll = Math.random();
-        const kind = st >= 4 && roll < 0.25 ? 'brute' : st >= 3 && roll > 0.7 ? 'caster' : 'imp';
-        this.imps.push(new Imp(this, x, z, { speed: 4.6 + st * 0.35, kind }));
+        const kind = st >= 4 && roll < 0.25 ? 'sergeant' : st >= 3 && roll > 0.7 ? 'writer' : 'officer';
+        this.imps.push(new Officer(this, x, z, { speed: 4.6 + st * 0.35, kind }));
         break;
       }
     } else if (ambient.length > want) {
@@ -646,7 +651,7 @@ export class Game {
       }
       for (const imp of this.imps) {
         if (!imp.dead && imp.state === 'stunned' && Math.hypot(imp.x - p.x, imp.z - p.z) < 2.8) {
-          return { text: 'Kick the imp!', fn: () => { p.throwAnim = 0.2; imp.banish(); } };
+          return { text: imp.human ? 'Shove past the officer!' : 'Kick the imp!', fn: () => { p.throwAnim = 0.2; imp.banish(); } };
         }
       }
     }

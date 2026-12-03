@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { CAMPUS } from './data/campus.js';
 import { heightAtCampus } from './terrain.js';
-import { pointInPoly, distToPolyline, clamp } from './physics.js';
+import { clamp } from './physics.js';
 import { mat, makeLabel, makePerson, randomLook, animatePerson, GEOM } from './models.js';
 
 // Official pickleball court: 44 x 20 ft, non-volley zone 7 ft from the net
@@ -30,20 +30,13 @@ export function planCourts() {
       // fenceU: how far the fence is from this court's center, along the court (for the camera)
       out.pickle.push({ cx: x, cy: y, a: b.a, P: frame([x, y, PB.hl * 2, PB.hw * 2, b.a]).P, fenceU: b.hu - 0.3 - Math.abs(u), flip: u > 0 });
     }
-    // Fence just inside the pad, with a gate on the side nearest a drive or lot
+    // Fence just inside the pad. The gate is where it really is: in the long side facing the
+    // lot (+v), in front of the court at the north end (u = -8.5)
     const fu = b.hu - 0.3, fv = b.hv - 0.3;
     const sides = [[[-fu, -fv], [fu, -fv]], [[fu, -fv], [fu, fv]], [[fu, fv], [-fu, fv]], [[-fu, fv], [-fu, -fv]]];
-    const paved = CAMPUS.roads.filter((r) => r.kind !== 'trail' && r.kind !== 'path');
-    let gate = 0, bd = Infinity;
-    sides.forEach(([p, q], i) => {
-      const [x, y] = b.P((p[0] + q[0]) / 2 * 1.15, (p[1] + q[1]) / 2 * 1.15);
-      let d = Math.min(...paved.map((r) => distToPolyline(x, y, r.pts) - r.width / 2));
-      for (const l of CAMPUS.lots) d = Math.min(d, pointInPoly(x, y, l.poly) ? 0 : distToPolyline(x, y, l.poly, true));
-      if (d < bd) { bd = d; gate = i; }
-    });
-    b.fence = { sides, gate, fu, fv };
-    const [gp, gq] = sides[gate];
-    b.gatePoint = b.P((gp[0] + gq[0]) / 2 * 1.06, (gp[1] + gq[1]) / 2 * 1.06);
+    const gate = 2, gateUV = [-8.5, fv];
+    b.fence = { sides, gate, gateUV, fu, fv };
+    b.gatePoint = b.P(gateUV[0], gateUV[1] + 0.6);
     // Outline (campus) for keeping trees and walks out
     b.outline = [b.P(-b.hu, -b.hv), b.P(b.hu, -b.hv), b.P(b.hu, b.hv), b.P(-b.hu, b.hv)];
   }
@@ -121,12 +114,12 @@ export function buildCourts(world, boxes) {
     const g0 = heightAtCampus(b.cx, b.cy);
     const H = 3;
     const link = new THREE.MeshLambertMaterial({ map: chainLink(), transparent: true, alphaTest: 0.3, side: THREE.DoubleSide });
-    const { sides, gate } = b.fence;
+    const { sides, gate, gateUV } = b.fence;
     sides.forEach(([p, q], i) => {
       // The gate side is split around a 1.6 m opening
       const runs = [];
       if (i === gate) {
-        const mu = (p[0] + q[0]) / 2, mv = (p[1] + q[1]) / 2, du = Math.sign(q[0] - p[0]), dv = Math.sign(q[1] - p[1]);
+        const [mu, mv] = gateUV, du = Math.sign(q[0] - p[0]), dv = Math.sign(q[1] - p[1]);
         runs.push([p, [mu - du * 0.8, mv - dv * 0.8]], [[mu + du * 0.8, mv + dv * 0.8], q]);
       } else runs.push([p, q]);
       for (const [r0, r1] of runs) {

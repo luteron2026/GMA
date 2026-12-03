@@ -5,6 +5,7 @@ Usage (from the repo root; needs `pip install numpy opencv-python-headless sciki
     node -e "import('./src/data/campus.js').then(({CAMPUS})=>require('fs').writeFileSync('WORK/campus.json',
       JSON.stringify(CAMPUS)))"
     python3 tools/naip_walks.py WORK src/data/walks.js
+    python3 tools/clean_walks.py WORK/campus.json src/data/walks.js   # then tidy the trace
 
 1. Downloads the NAIP photo of the game area (public domain, imagery.nationalmap.gov) at
    0.3 m/pixel, in the campus frame.
