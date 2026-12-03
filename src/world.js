@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CAMPUS } from './data/campus.js';
 import { Colliders, pointInPoly, distToPolyline, mulberry32 } from './physics.js';
 import { mat, makeLabel, GEOM } from './models.js';
-import { CORE, OUTER, groundY, heightAtCampus, shrubAt, inCore, roofFor, TREES, STRUCTURES, setTerrainStride } from './terrain.js';
+import { CORE, OUTER, groundY, heightAtCampus, slopeAt, shrubAt, inCore, roofFor, TREES, STRUCTURES, setTerrainStride } from './terrain.js';
 import { lookFor, wallTexture, wallEdge, planSite, paintSite, BoxBatch, addDetails, addSite, entranceMonument } from './buildings.js';
 import { CAMPUS_STYLE, ENTRANCE_SIGN } from './data/looks.js';
 import { PLACE_LABELS, ENCLOSED_STRUCTURES, OAKS_PAVILION } from './data/places.js';
@@ -1361,6 +1361,14 @@ export class World {
       }
     }
     return [x, z];
+  }
+
+  // Somewhere sensible to leave a cart or bike near (x, z): on a walk, drive or lot (not
+  // the street itself), on level ground, clear of everything. Falls back to any open spot.
+  parkingSpot(x, z, heading, spec, maxR = 45) {
+    const ok = (px, pz) => this.pavedAt(px, -pz) && slopeAt(px, pz, 1.5) < 0.07 && !this.onRoad(px, pz);
+    const [px, pz] = this.openVehicleSpot(x, z, heading, spec, maxR, ok);
+    return ok(px, pz) ? [px, pz] : this.openVehicleSpot(x, z, heading, spec);
   }
 
   // Highest thing to stand or land on at a world point: the ground or a building's roof
