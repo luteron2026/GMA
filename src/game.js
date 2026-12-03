@@ -220,7 +220,7 @@ export class Game {
       v.home = { x, z, heading: sh };
       this.vehicles.push(v);
     }
-    // The ROTC-surplus tank on the North Campus lawn, and the chopper on its pad at Plant Ops
+    // The ROTC-surplus tank on the North Campus lawn, and the chopper on its pad south of the Reese Center
     const tk = w.places.tankSpot;
     this.spawnVehicle('tank', tk[0], tk[1], tk[2]);
     const hp = w.places.helipad;

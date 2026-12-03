@@ -286,7 +286,7 @@ export function buildSurfaces(world) {
   // Pickleball and volleyball courts
   if (world.courts) paintCourts(S, world.courts);
 
-  // Helipad at Plant Operations: a concrete pad with an asphalt edge, and a yellow
+  // Helipad south of the Reese Center: a concrete pad with an asphalt edge, and a yellow
   // ring around a white H
   if (world.places.helipad) {
     const [hx, hz, ha] = world.places.helipad;
