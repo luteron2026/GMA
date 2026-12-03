@@ -4,6 +4,7 @@ import { Net, cleanName, cleanRoom, escapeHTML } from './net.js';
 import { Chat } from './chat.js';
 import { refLink, rewardShare, shareBonusReady, noteIncoming, claimWelcome, meetPlayer, connect, leaderboard, setLeaderboardName, SHARE_BONUS } from './referral.js';
 import { onlineEnabled } from './online.js';
+import { Wardrobe } from './wardrobe.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -25,6 +26,11 @@ function boot() {
     game.input.bindTouch($('touch'));
   }
   $('btn-mute').textContent = game.audio.muted ? '🔇' : '🔊';
+
+  // The dressing room, from the title screen or the pause menu
+  const wardrobe = new Wardrobe(game);
+  $('wd-open').addEventListener('click', () => wardrobe.open($('title')));
+  $('wd-pause').addEventListener('click', () => wardrobe.open($('pause')));
 
   const showSaveInfo = () => {
     const s = game.save;

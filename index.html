@@ -73,6 +73,7 @@
       <p class="tagline small">Do good deeds. Mind the crosswalks: sin draws Campus Safety. Make it to chapel by 9:10.</p>
       <button id="play" class="btn primary">SINGLE PLAYER</button>
       <button id="mp-open" class="btn primary">MULTIPLAYER</button>
+      <button id="wd-open" class="btn wd-btn">👕 Customize your look</button>
       <div id="save-summary"></div>
       <button id="new-game" class="btn small-btn">Start a new game</button>
       <button id="share-open" class="btn small-btn share-btn">🎁 Share &amp; earn Chapel Credits</button>
@@ -104,6 +105,7 @@
       <button class="btn" id="abandon">Abandon mission</button>
       <button class="btn" id="to-menu">Main menu</button>
       <div class="pause-row">
+        <button class="btn small-btn wd-btn" id="wd-pause">👕 Wardrobe</button>
         <button class="btn small-btn" id="tut-replay">Tutorial</button>
         <button class="btn small-btn share-btn" id="share-pause">🎁 Share &amp; earn</button>
         <button class="btn small-btn" id="reset">Reset progress</button>
@@ -134,6 +136,25 @@
       <p id="mp-status" role="status"></p>
       <button class="btn small-btn" id="mp-back">Back</button>
       <p class="small mp-note">Everyone who picks Multiplayer plays on the same campus. You'll see each other walking and driving around, but everyone keeps their own missions, imps and Chapel Credits. You'll meet people you don't know: you can mute anyone from the pause menu, or turn chat off. Devices connect straight to each other, so the player whose device links up your group can see your IP address, as in any game that connects players directly.</p>
+    </div>
+  </div>
+
+  <div id="wardrobe" class="overlay">
+    <div class="panel wd-panel">
+      <h2>Dressing Room</h2>
+      <div class="wd-body">
+        <div class="wd-stage">
+          <canvas id="wd-preview" aria-label="Preview of your character. Drag to turn."></canvas>
+          <p class="small">Drag to turn around</p>
+        </div>
+        <div id="wd-rows"></div>
+      </div>
+      <div class="pause-row">
+        <button class="btn small-btn" id="wd-random" type="button">🎲 Surprise me</button>
+        <button class="btn small-btn" id="wd-reset" type="button">Default</button>
+      </div>
+      <button class="btn primary" id="wd-done" type="button">Looking good</button>
+      <p class="small">Saved on this device. Other players see your look online.</p>
     </div>
   </div>
 

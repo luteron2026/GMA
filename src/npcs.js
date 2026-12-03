@@ -1,4 +1,4 @@
-import { makePerson, randomLook, animatePerson, makeBubble } from './models.js';
+import { makePerson, campusLook, animatePerson, makeBubble } from './models.js';
 import { angleDiff } from './physics.js';
 import { groundY } from './terrain.js';
 
@@ -28,7 +28,7 @@ const RIDE_DESTS = [
 ];
 
 export class NPC {
-  constructor(game, x, z, look = randomLook()) {
+  constructor(game, x, z, look = campusLook()) {
     this.game = game;
     this.mesh = makePerson(look);
     this.look = look;

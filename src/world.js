@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CAMPUS } from './data/campus.js';
 import { Colliders, pointInPoly, distToPolyline, mulberry32 } from './physics.js';
 import { mat, makeLabel, GEOM } from './models.js';
-import { CORE, OUTER, groundY, heightAtCampus, shrubAt, inCore, roofFor, TREES, STRUCTURES, setTerrainStride } from './terrain.js';
+import { CORE, OUTER, groundY, heightAtCampus, slopeAt, shrubAt, inCore, roofFor, TREES, STRUCTURES, setTerrainStride } from './terrain.js';
 import { lookFor, wallTexture, wallEdge, planSite, paintSite, BoxBatch, addDetails, addSite, entranceMonument } from './buildings.js';
 import { CAMPUS_STYLE, ENTRANCE_SIGN } from './data/looks.js';
 import { PLACE_LABELS, ENCLOSED_STRUCTURES, OAKS_PAVILION } from './data/places.js';
@@ -14,6 +14,7 @@ import { planCourts, buildCourts } from './sports.js';
 import { planPitch, paintPitch, buildPitch } from './soccer.js';
 import { planDixonFireplace, DixonFireplace } from './fireplace.js';
 import { buildTrophyCoffee, buildTrophyNorth } from './trophy.js';
+import { buildMacArthurFront } from './macarthur.js';
 import { planGuardShack, buildGuardShack } from './shack.js';
 import { planMustangGrill, buildMustangGrill } from './grill.js';
 
@@ -71,6 +72,7 @@ export class World {
     const walks = planWalkways(this, (b) => this.doorEdge(b));
     this.walkways = walks.walks;
     this.plazas = walks.pads;
+    this.keepClear = []; // campus polygons where no tree or shrub grows (planting beds, signs)
     this.planTrophy();
     planMustangGrill(this); // the Mustang Grill's decks on the Dunkin Student Center
     planGuardShack(this); // the Campus Safety booth at the entrance drive
@@ -480,11 +482,30 @@ export class World {
     const tx = e.tx * sgn, ty = e.ty * sgn, nx = e.nx, ny = e.ny;
     const v = e.len / 2 - 7;
     const x = e.mx + tx * v, y = e.my + ty * v;
-    const deep = 6, wide = 12;
     const P = (a, o) => [x + tx * a + nx * o, y + ty * a + ny * o]; // a along the wall, o out from it
-    const patio = [P(-wide / 2, 0.2), P(wide / 2, 0.2), P(wide / 2, deep), P(-wide / 2, deep)];
+    const A = (p) => (p[0] - x) * tx + (p[1] - y) * ty, O = (p) => (p[0] - x) * nx + (p[1] - y) * ny;
+    // The wing's front (Trophy Coffee's wall) runs a0..a1; west of it the building's front steps
+    // back to the MacArthur Center's glass entry, which gets a portico (macarthur.js)
+    const wing = { a0: -(e.len / 2 + v), a1: e.len / 2 - v };
+    let recess = null;
+    for (let i = 0; i < b.poly.length; i++) {
+      const p = b.poly[i], q = b.poly[(i + 1) % b.poly.length];
+      const o0 = O(p), o1 = O(q), am = (A(p) + A(q)) / 2;
+      if (Math.abs(o0 - o1) < 0.6 && (o0 + o1) / 2 < -2 && (o0 + o1) / 2 > -10 && am < wing.a0 && Math.abs(A(p) - A(q)) > 6) {
+        recess = { a0: Math.min(A(p), A(q)), a1: Math.max(A(p), A(q)), o: Math.max(o0, o1) };
+      }
+    }
+    // The patio runs along both, out to the planting by the road
+    const pOut = 6.7, west = recess ? recess.a0 - 0.1 : wing.a0 - 1;
+    const patio = recess
+      ? [P(west, recess.o + 0.1), P(wing.a0 + 0.05, recess.o + 0.1), P(wing.a0 + 0.05, 0.1), P(wing.a1, 0.1), P(wing.a1, pOut), P(west, pOut)]
+      : [P(wing.a0, 0.1), P(wing.a1, 0.1), P(wing.a1, pOut), P(wing.a0, pOut)];
     this.plazas.push(patio);
-    this.trophy = { x, y, tx, ty, nx, ny, P, patio };
+    // Planting and signs out front keep trees and shrubs away
+    this.keepClear.push([P(west - 0.5, pOut), P(wing.a1 + 0.5, pOut), P(wing.a1 + 0.5, 10.6), P(west - 0.5, 10.6)]);
+    this.keepClear.push([P(west - 8, 1.5), P(west - 0.5, 1.5), P(west - 0.5, 9), P(west - 8, 9)]);
+    this.keepClear.push([P(wing.a1 - 6, 23.4), P(wing.a1 + 2, 23.4), P(wing.a1 + 2, 28), P(wing.a1 - 6, 28)]);
+    this.trophy = { x, y, tx, ty, nx, ny, P, patio, wing, recess, pOut, west };
     this.places.trophy = [P(0, 4)[0], -P(0, 4)[1]];
   }
 
@@ -494,6 +515,7 @@ export class World {
     const { P } = t;
     const g = heightAtCampus(...P(0, 1));
     buildTrophyCoffee(this, boxes);
+    buildMacArthurFront(this, boxes);
     const lbl = makeLabel('Trophy Coffee', 'Coffee · Pastries', { width: 10 });
     const [lx, ly] = P(0, 3);
     lbl.position.set(lx, g + 6, -ly);
@@ -624,12 +646,12 @@ export class World {
       Math.abs(heightAtCampus(x + 4, y) - heightAtCampus(x - 4, y)) < 0.8 && Math.abs(heightAtCampus(x, y + 4) - heightAtCampus(x, y - 4)) < 0.8);
     // Facing the nearest street, like it's guarding the place
     this.places.tankSpot = [tank[0], -tank[1], Math.PI * 0.85];
-    // Forklift: beside the Trophy Coffee patio, parked along the wall. This is only the
+    // Forklift: beside the Trophy Coffee patio, on the lawn by the lot. This is only the
     // preferred spot; the game moves it to where it really fits once fences and tables exist
     // (see openVehicleSpot)
     if (this.trophy) {
       const t = this.trophy;
-      const [fx, fy] = t.P(-8.5, 3.5);
+      const [fx, fy] = t.P(t.wing.a1 + 2.6, 3.2); // east of the patio
       this.places.forkliftSpot = [fx, -fy, Math.atan2(t.tx, -t.ty)];
     }
   }
@@ -944,6 +966,7 @@ export class World {
     if (pools.some((p) => pointInPoly(x, y, p))) return false;
     for (const bp of this.backyardPools || []) if (Math.hypot(x - bp.x, y - bp.y) < 6.5 && pointInPoly(x, y, bp.deck)) return false;
     if (this.site.fountains.some((f) => Math.hypot(x - f.x, y - f.y) < f.plaza + 0.5)) return false;
+    if (this.keepClear.some((p) => pointInPoly(x, y, p))) return false;
     return true;
   }
 
@@ -1338,6 +1361,14 @@ export class World {
       }
     }
     return [x, z];
+  }
+
+  // Somewhere sensible to leave a cart or bike near (x, z): on a walk, drive or lot (not
+  // the street itself), on level ground, clear of everything. Falls back to any open spot.
+  parkingSpot(x, z, heading, spec, maxR = 45) {
+    const ok = (px, pz) => this.pavedAt(px, -pz) && slopeAt(px, pz, 1.5) < 0.07 && !this.onRoad(px, pz);
+    const [px, pz] = this.openVehicleSpot(x, z, heading, spec, maxR, ok);
+    return ok(px, pz) ? [px, pz] : this.openVehicleSpot(x, z, heading, spec);
   }
 
   // Highest thing to stand or land on at a world point: the ground or a building's roof

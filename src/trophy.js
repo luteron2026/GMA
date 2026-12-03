@@ -1,17 +1,19 @@
 // Trophy Coffee, on the south end of the MacArthur Center, from the photos on the
-// university's campus map: a deep navy stucco front with TROPHY in big white letters under a
-// little gold star and COFFEE below, black steel doors and windows looking into the white cafe
-// (teal cabinets, white brick, the flag over the bar), a navy-and-white striped awning, and a
-// patio of navy market umbrellas, white marble bistro tables with blue-and-white rattan
-// chairs, picnic tables, and stacked-stone piers carrying a timber pergola along the front.
-// Walk in through the doors: the inside is in interiors.js.
+// university's campus map and of the patio: a deep navy stucco front across the wing with
+// TROPHY in big white letters under a little gold star and COFFEE below, a glass door between
+// two black-gridded glass garage doors looking into the white cafe (teal cabinets, white brick,
+// the flag over the bar), and stacked-stone piers with pale caps out on the patio carrying a
+// timber pergola, with lantern sconces and speakers. The patio, the MacArthur Center's entry
+// portico and the planting along the road are in macarthur.js. Walk in through the doors:
+// the inside is in interiors.js.
 import * as THREE from 'three';
 import { heightAtCampus } from './terrain.js';
 import { mat, GEOM } from './models.js';
 import { toCampus } from './geo.js';
 import { distToPolyline, pointInPoly } from './physics.js';
+import { stoneTexture, stoneBox } from './fireplace.js';
 
-const BLACK = 0x1b1b1b, WOOD = 0x8a7a68, NAVY = 0x1f2c48, RATTAN = 0x2d4f8a, MARBLE = 0xeeeeea;
+const BLACK = 0x1b1b1b, TIMBER = 0x4f3c2e;
 
 function canvasTex(c, repeat) {
   const t = new THREE.CanvasTexture(c);
@@ -31,16 +33,6 @@ function sidingTexture(w, h) {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 1400; i++) { ctx.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.05)'; ctx.fillRect(rnd() * 128, rnd() * 128, 2, 2); }
   return canvasTex(c, [w, h]);
-}
-
-// Navy-and-white awning stripes, 0.3 m each
-function stripeTexture(w) {
-  const c = document.createElement('canvas');
-  c.width = 64; c.height = 16;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#f2f0ea'; ctx.fillRect(0, 0, 64, 16);
-  ctx.fillStyle = '#1f2c48'; ctx.fillRect(0, 0, 32, 16);
-  return canvasTex(c, [w / 0.6, 1]);
 }
 
 // The lit cafe seen through the windows: spans 8.8 m x 3.0 m of storefront
@@ -147,6 +139,7 @@ export function buildTrophyCoffee(world, boxes) {
   const zOut = Math.sign(Math.sin(wallA) * nx - Math.cos(wallA) * ny) || 1;
   // Tilt (about the wall axis) that makes a box's local z run outward and drop by `drop`
   const tilt = (out, drop) => Math.atan2(drop, out * zOut);
+  const B = (color, a, o, y, sa, sy, so, rz = 0, rx = 0) => { const [x, yy] = P(a, o); boxes.add(color, x, y, -yy, sa, sy, so, wallA, rz, rx); };
   const plane = (w, h, material, a, o, y) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
     const [x, yy] = P(a, o);
@@ -155,105 +148,78 @@ export function buildTrophyCoffee(world, boxes) {
     return m;
   };
 
-  // ---- the shop front ----
-  const SW = 11, SH = 5.2;
-  plane(SW, SH, new THREE.MeshLambertMaterial({ map: sidingTexture(SW, SH) }), 0, 0.05, SH / 2 - 0.05).receiveShadow = true;
-  { const [x, y] = P(0, 0.14); boxes.add(BLACK, x, g + SH - 0.05, -y, SW + 0.2, 0.2, 0.24, wallA); boxes.add(0x2a2c2e, x, g + 0.12, -y, SW, 0.24, 0.2, wallA); }
-  // Windows and door, glowing a little so the cafe looks lit from inside
+  // ---- the shop front: deep navy across the whole wing, up to the pergola and a bit over ----
+  const { a0, a1 } = t.wing; // the wing's front wall, along the wall
+  const SW = a1 - a0 - 0.1, SH = 5.2, SA = (a0 + a1) / 2;
+  plane(SW, SH, new THREE.MeshLambertMaterial({ map: sidingTexture(SW, SH) }), SA, 0.05, SH / 2 - 0.05).receiveShadow = true;
+  B(BLACK, SA, 0.14, g + SH - 0.05, SW + 0.2, 0.2, 0.24);
+  B(0x2a2c2e, SA, 0.12, g + 0.12, SW, 0.24, 0.2);
+  // Glass across the middle, glowing a little so the cafe looks lit from inside: a glass door
+  // between two big glass garage doors, black steel frames gridded into panels
   const itex = interiorTexture();
   const glass = new THREE.MeshLambertMaterial({ map: itex, emissive: 0xffffff, emissiveMap: itex, emissiveIntensity: 0.35 });
   plane(8.8, 3.0, glass, 0, 0.08, 1.5);
-  // Black steel frames: posts, sill, transom and head
-  for (const a of [-4.4, -2.7, -1.0, 1.0, 2.7, 4.4]) { const [x, y] = P(a, 0.12); boxes.add(BLACK, x, g + 1.5, -y, 0.1, 3.0, 0.1, wallA); }
-  for (const [h, a0, a1] of [[3.0, -4.45, 4.45], [2.45, -4.4, 4.4], [0.45, -4.4, -1.0], [0.45, 1.0, 4.4]]) {
-    const [x, y] = P((a0 + a1) / 2, 0.12); boxes.add(BLACK, x, g + h, -y, a1 - a0, 0.09, 0.1, wallA);
+  for (const a of [-4.4, -1.0, 1.0, 4.4]) B(BLACK, a, 0.12, g + 1.5, 0.14, 3.0, 0.12);
+  B(BLACK, 0, 0.12, g + 3.0, 8.95, 0.12, 0.12);
+  for (const [b0, b1] of [[-4.4, -1.0], [1.0, 4.4]]) {
+    // garage door: a grid of panes, four across and five high, with a heavier bottom rail
+    for (let k = 1; k < 4; k++) B(BLACK, b0 + ((b1 - b0) * k) / 4, 0.13, g + 1.45, 0.05, 2.9, 0.07);
+    for (let k = 1; k < 5; k++) B(BLACK, (b0 + b1) / 2, 0.13, g + (2.9 * k) / 5, b1 - b0, 0.05, 0.07);
+    B(BLACK, (b0 + b1) / 2, 0.13, g + 0.12, b1 - b0, 0.22, 0.08);
   }
-  for (const a of [-3.55, 3.55]) { const [x, y] = P(a, 0.12); boxes.add(BLACK, x, g + 1.45, -y, 0.04, 2.0, 0.06, wallA); } // thin muntins
   // Glass double door: frames and long brass pulls
-  for (const a of [-0.92, 0, 0.92]) { const [x, y] = P(a, 0.13); boxes.add(BLACK, x, g + 1.22, -y, 0.08, 2.45, 0.08, wallA); }
-  { const [x, y] = P(0, 0.13); boxes.add(BLACK, x, g + 0.08, -y, 1.9, 0.16, 0.1, wallA); }
-  for (const a of [-0.18, 0.18]) { const [x, y] = P(a, 0.22); boxes.add(0xc9a227, x, g + 1.15, -y, 0.04, 0.9, 0.04, wallA); }
-  // Navy-and-white striped fabric awning over the windows, on a black frame, with a valance
+  for (const a of [-0.92, 0, 0.92]) B(BLACK, a, 0.13, g + 1.22, 0.08, 2.45, 0.08);
+  B(BLACK, 0, 0.13, g + 0.08, 1.9, 0.16, 0.1);
+  B(BLACK, 0, 0.13, g + 2.47, 1.9, 0.08, 0.1);
+  for (const a of [-0.18, 0.18]) B(0xc9a227, a, 0.22, g + 1.15, 0.04, 0.9, 0.04);
+  // A plain dark glass door into the MacArthur Center near the wing's west end
   {
-    const stripes = new THREE.MeshLambertMaterial({ map: stripeTexture(9.4), side: THREE.DoubleSide });
-    const drop = 0.55, out = 1.3, len = Math.hypot(drop, out);
-    const aw = new THREE.Mesh(new THREE.PlaneGeometry(9.4, len), stripes);
-    const [x, y] = P(0, out / 2 + 0.05);
-    aw.position.set(x, g + 3.3 - drop / 2, -y);
-    aw.rotation.order = 'YXZ'; aw.rotation.y = face; aw.rotation.x = -Math.atan2(out, drop);
-    aw.castShadow = shadows; scene.add(aw);
-    const val = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 0.25), stripes);
-    const [vx, vy] = P(0, out + 0.06);
-    val.position.set(vx, g + 3.3 - drop - 0.12, -vy); val.rotation.y = face; scene.add(val);
-    for (const a of [-4.7, 4.7]) { const [rx, ry] = P(a, out / 2 + 0.05); boxes.add(BLACK, rx, g + 3.3 - drop / 2, -ry, 0.04, 0.04, len, wallA, 0, tilt(out, drop)); }
+    const ad = a0 + 1.9;
+    B(0x2a3440, ad, 0.08, g + 1.3, 1.8, 2.6, 0.04);
+    for (const a of [ad - 0.92, ad, ad + 0.92]) B(BLACK, a, 0.12, g + 1.3, 0.08, 2.6, 0.08);
+    B(BLACK, ad, 0.12, g + 2.6, 1.9, 0.1, 0.1);
+    B(0xe8e2c8, ad + 0.45, 0.13, g + 1.55, 0.18, 0.12, 0.02); // the hours notice
   }
-  // The sign: white painted letters on the navy wall, lit by three gooseneck barn lamps
+  // The sign: white painted letters on the navy wall above the pergola, lit by three
+  // gooseneck barn lamps
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 0.95), new THREE.MeshLambertMaterial({ map: signTexture(), transparent: true }));
-  { const [x, y] = P(0, 0.1); sign.position.set(x, g + 4.3, -y); sign.rotation.y = face; scene.add(sign); }
+  { const [x, y] = P(0, 0.1); sign.position.set(x, g + 4.4, -y); sign.rotation.y = face; scene.add(sign); }
   const bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8 });
   for (const a of [-1.9, 0, 1.9]) {
-    const [bx, by] = P(a, 0.1); boxes.add(BLACK, bx, g + 4.95, -by, 0.14, 0.2, 0.06, wallA); // wall plate
-    const [ax, ay] = P(a, 0.35); boxes.add(BLACK, ax, g + 5.05, -ay, 0.04, 0.04, 0.55, wallA, 0, tilt(0.5, -0.15));
+    B(BLACK, a, 0.1, g + 5.0, 0.14, 0.2, 0.06); // wall plate
+    B(BLACK, a, 0.35, g + 5.1, 0.04, 0.04, 0.55, 0, tilt(0.5, -0.15));
     const [sx, sy] = P(a, 0.66);
-    const shade = new THREE.Mesh(GEOM.cone8, mat(BLACK)); shade.scale.set(0.42, 0.22, 0.42); shade.position.set(sx, g + 5.06, -sy); scene.add(shade);
-    const b = new THREE.Mesh(GEOM.sphere, bulb); b.scale.set(0.12, 0.06, 0.12); b.position.set(sx, g + 4.94, -sy); scene.add(b);
+    const shade = new THREE.Mesh(GEOM.cone8, mat(BLACK)); shade.scale.set(0.42, 0.22, 0.42); shade.position.set(sx, g + 5.11, -sy); scene.add(shade);
+    const b = new THREE.Mesh(GEOM.sphere, bulb); b.scale.set(0.12, 0.06, 0.12); b.position.set(sx, g + 4.99, -sy); scene.add(b);
   }
 
-  // ---- the patio ----
-  // Benches under the windows
-  for (const a of [-2.7, 2.7]) {
-    const [x, y] = P(a, 0.5), gb = heightAtCampus(x, y);
-    boxes.add(WOOD, x, gb + 0.45, -y, 2.6, 0.08, 0.4, wallA);
-    for (const s of [-1.1, 1.1]) { const [lx, ly] = P(a + s, 0.5); boxes.add(BLACK, lx, gb + 0.22, -ly, 0.06, 0.44, 0.36, wallA); }
-    colliders.addCircle(x, -y, 0.35, 'bench', gb + 0.5);
+  // ---- the pergola: stacked-stone piers with pale caps out on the patio, a short timber
+  // post on each, doubled beams, and rafters from a ledger on the wall out past the beams ----
+  const stoneMat = new THREE.MeshLambertMaterial({ map: stoneTexture() });
+  const oP = 3.2, piers = [a0 + 1.6, -2.2, 2.2, a1 - 0.7];
+  const yTop = g + 2.75;
+  for (const a of piers) {
+    const [x, y] = P(a, oP), gp = heightAtCampus(x, y);
+    const m = stoneBox(0.95, yTop - gp + 0.1, 0.95, stoneMat);
+    m.position.set(x, (gp - 0.1 + yTop) / 2, -y); m.rotation.y = wallA; m.castShadow = shadows; scene.add(m);
+    B(0xd8ccb2, a, oP, yTop + 0.07, 1.12, 0.14, 1.12);
+    B(TIMBER, a, oP, yTop + 0.34, 0.34, 0.42, 0.34);
+    // a black lantern sconce on the patio face
+    B(BLACK, a, oP + 0.53, g + 2.15, 0.24, 0.36, 0.12);
+    B(0xffe2a8, a, oP + 0.6, g + 2.12, 0.16, 0.22, 0.02);
+    colliders.addCircle(x, -y, 0.6, 'pier', yTop + 0.2);
   }
-  // Two picnic tables, each under a navy market umbrella
-  const ALONG_O = wallA + Math.PI / 2;
-  for (const a of [-3.5, 3.5]) {
-    const [x, y] = P(a, 3.3), gt = heightAtCampus(x, y);
-    boxes.add(WOOD, x, gt + 0.76, -y, 0.9, 0.06, 2.4, wallA);
-    for (const o of [2.3, 4.3]) for (const s of [-0.35, 0.35]) { const [lx, ly] = P(a + s, o); boxes.add(BLACK, lx, gt + 0.37, -ly, 0.06, 0.74, 0.06, wallA); }
-    for (const s of [-0.78, 0.78]) {
-      const [bx, by] = P(a + s, 3.3);
-      boxes.add(WOOD, bx, gt + 0.45, -by, 0.32, 0.06, 2.2, wallA);
-      for (const o of [2.4, 4.2]) { const [lx, ly] = P(a + s, o); boxes.add(BLACK, lx, gt + 0.22, -ly, 0.06, 0.44, 0.06, wallA); }
-    }
-    boxes.add(0xd8d2c4, x, gt + 1.5, -y, 0.06, 1.5, 0.06, 0); // umbrella pole
-    const um = new THREE.Mesh(GEOM.cone8, mat(NAVY)); um.scale.set(3.4, 0.55, 3.4); um.position.set(x, gt + 2.45, -y); um.rotation.y = ALONG_O + Math.PI / 8; um.castShadow = shadows; scene.add(um);
-    const fin = new THREE.Mesh(GEOM.sphere, mat(0xb8ae98)); fin.scale.setScalar(0.12); fin.position.set(x, gt + 2.75, -y); scene.add(fin);
-    for (const o of [2.6, 4.0]) { const [cx, cy] = P(a, o); colliders.addCircle(cx, -cy, 0.95, 'table', gt + 0.8); }
+  const pa0 = piers[0] - 0.9, pa1 = piers[3] + 0.9;
+  for (const d of [-0.17, 0.17]) B(TIMBER, (pa0 + pa1) / 2, oP + d, g + 3.7, pa1 - pa0, 0.36, 0.12); // doubled beams
+  B(TIMBER, (pa0 + pa1) / 2, 0.14, g + 3.95, pa1 - pa0, 0.3, 0.16); // ledger on the wall
+  for (let a = pa0 + 0.2; a <= pa1 - 0.1; a += 0.62) {
+    B(TIMBER, a, (oP + 0.9) / 2 + 0.1, g + 4.0, 0.12, 0.26, oP + 0.9); // rafter, out past the beams
+    B(TIMBER, a, oP + 1.08, g + 3.94, 0.12, 0.14, 0.3, 0, tilt(0.3, 0.12)); // its angled tail
   }
-  // Little round marble bistro tables with blue-and-white rattan chairs near the front edge
-  for (const a of [-1.7, 1.7]) {
-    const [x, y] = P(a, 5.1), gt = heightAtCampus(x, y);
-    const top = new THREE.Mesh(GEOM.cyl, mat(MARBLE)); top.scale.set(0.7, 0.04, 0.7); top.position.set(x, gt + 0.74, -y); scene.add(top);
-    boxes.add(BLACK, x, gt + 0.37, -y, 0.06, 0.74, 0.06, 0);
-    boxes.add(BLACK, x, gt + 0.02, -y, 0.45, 0.04, 0.45, wallA);
-    for (const s of [-0.55, 0.55]) {
-      const [cx, cy] = P(a + s, 5.1), an = wallA + (s < 0 ? 0 : Math.PI);
-      boxes.add(RATTAN, cx, gt + 0.46, -cy, 0.42, 0.05, 0.42, an);
-      const [kx, ky] = P(a + s * 1.36, 5.1); boxes.add(RATTAN, kx, gt + 0.72, -ky, 0.05, 0.5, 0.4, an);
-      boxes.add(0xf2f0ea, kx, gt + 0.86, -ky, 0.06, 0.08, 0.42, an); // the white weave band
-      for (const d of [-0.16, 0.16]) for (const e of [-0.16, 0.16]) { const [lx, ly] = P(a + s + d, 5.1 + e); boxes.add(0xc9b48a, lx, gt + 0.23, -ly, 0.03, 0.46, 0.03, 0); }
-    }
-    colliders.addCircle(x, -y, 0.5, 'table', gt + 0.8);
-  }
-  // Stacked-stone piers along the front of the patio, carrying a dark timber pergola
-  const STONES = [0x8a7f72, 0x6f6457, 0x9a8a72, 0x5e544a];
-  for (const a of [-5.6, 0, 5.6]) {
-    const [x, y] = P(a, 6.2), gp = heightAtCampus(x, y);
-    for (let k = 0; k < 7; k++) boxes.add(STONES[(k + Math.round(a)) & 3], x, gp + 0.22 + k * 0.42, -y, 0.7 - (k % 2) * 0.03, 0.42, 0.7 - ((k + 1) % 2) * 0.03, wallA);
-    boxes.add(0xb9b5ad, x, gp + 3.05, -y, 0.82, 0.12, 0.82, wallA); // cap
-    colliders.addCircle(x, -y, 0.5, 'pier', gp + 3.1);
-  }
-  { const [x, y] = P(0, 6.2); boxes.add(0x3a2a20, x, g + 3.25, -y, 12.4, 0.3, 0.25, wallA); }
-  for (let a = -5.6; a <= 5.6; a += 0.8) { const [x, y] = P(a, 3.2); boxes.add(0x3a2a20, x, g + 3.42, -y, 0.12, 0.2, 6.6, wallA); }
-  // Chalkboard A-frame by the door, and trash and recycling cans by the wall
-  { const [mx, my] = P(1.5, 1.3), gm = heightAtCampus(mx, my); boxes.add(0x1f2a24, mx, gm + 0.5, -my, 0.6, 0.95, 0.06, wallA, 0, 0.18); boxes.add(0x6b4f33, mx, gm + 0.5, -my, 0.66, 1.0, 0.03, wallA, 0, 0.18); }
-  for (const [a, color] of [[5.0, 0x3a3a3a], [5.6, 0x2f5d8a]]) {
-    const [cx, cy] = P(a, 0.55), gc = heightAtCampus(cx, cy);
-    boxes.add(color, cx, gc + 0.5, -cy, 0.5, 1.0, 0.5, wallA);
-    boxes.add(0x222222, cx, gc + 1.02, -cy, 0.54, 0.06, 0.54, wallA);
+  // black speakers hung under the beams
+  for (const a of [piers[0] + 2.2, piers[2] + 2.0]) {
+    B(0x1c1c1e, a, oP - 0.05, g + 3.25, 0.42, 0.5, 0.36, 0, 0.25);
+    B(BLACK, a, oP, g + 3.52, 0.06, 0.15, 0.06);
   }
 }
 

@@ -128,7 +128,7 @@ class Instances {
 }
 
 // An ornamental grass clump: a fountain of thin blades
-function grassGeometry() {
+export function grassGeometry() {
   const pos = [];
   let seed = 5;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);

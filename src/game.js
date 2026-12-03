@@ -206,10 +206,11 @@ export class Game {
     }
     // Golf carts by the buildings, and the dean's golden cart outside Vider
     for (const key of ['cartHotchkiss', 'cartDunkin', 'cartDorms', 'cartNorth']) {
-      const [x, z] = w.places[key];
-      this.spawnVehicle('cart', x, z, rng() * Math.PI * 2);
+      const h = rng() * Math.PI * 2;
+      const [x, z] = w.parkingSpot(...w.places[key], h, VEHICLE_TYPES.cart);
+      this.spawnVehicle('cart', x, z, h);
     }
-    const [dx, dz] = w.places.deanCart;
+    const [dx, dz] = w.parkingSpot(...w.places.deanCart, Math.PI / 2, VEHICLE_TYPES.deanCart, 30);
     this.spawnVehicle('deanCart', dx, dz, Math.PI / 2);
     // The white Campus Safety cart by the guard shack
     if (w.places.safetyCart) {
@@ -264,7 +265,7 @@ export class Game {
       const type = i % 3 === 1 ? 'scooter' : 'bike';
       const [x, z] = w.randomOpenSpot(rng, at, 10, true);
       const h = rng() * Math.PI * 2;
-      const [px, pz] = w.openVehicleSpot(x, z, h, VEHICLE_TYPES[type]);
+      const [px, pz] = w.parkingSpot(x, z, h, VEHICLE_TYPES[type], 25);
       this.spawnVehicle(type, px, pz, h);
     }
     // Pedestrians around campus hot spots
