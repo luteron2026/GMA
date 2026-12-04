@@ -245,6 +245,7 @@ export function buildSurfaces(world) {
 
   // Pavement
   for (const lot of CAMPUS.lots) S.lot.polygon(lot.poly, PAVE.lot);
+  for (const p of world.extraLots || []) S.lot.polygon(p, PAVE.lot); // asphalt the map doesn't have
   for (const r of roads) {
     const layer = r.kind === 'path' ? 'walk' : r.kind;
     S[layer].band(r.pts, r.width, r.kind === 'path' ? PAVE.walk : PAVE[r.kind]);
@@ -255,6 +256,7 @@ export function buildSurfaces(world) {
   // The real walks and plazas traced from the aerial photo
   for (const t of TRACED_PAVING) S.walk.polygon(t.poly, PAVE.walk, t.holes || []);
   for (const t of TRACED_WALKS) S.walk.band(t.pts, t.width, PAVE.walk);
+  for (const p of world.extraWalks || []) S.walk.polygon(p, PAVE.walk); // walks the photo trace missed
   for (const p of world.plazas || []) S.plaza.polygon(p, PAVE.plaza);
   // Courtyards, and fountain plazas with a darker border ring
   for (const c of world.site.courts) S.plaza.polygon(c.poly, '#cbc3b3');
@@ -282,6 +284,9 @@ export function buildSurfaces(world) {
     // (hx, hy) is the way drivers read it; right of that is (hy, -hx)
     if (m.text === 'STOP') S.paint.rect(m.x + m.hx * 3.95, m.y + m.hy * 3.95, m.hy, -m.hx, 3.4, 0.45, LINE.white);
   }
+
+  // Other painted lines (the ladder crossing at the Hotchkiss stairs): [x, y, tx, ty, length, width]
+  for (const [x, y, tx, ty, len, wid] of world.extraPaint || []) S.paint.rect(x, y, tx, ty, len, wid, LINE.white);
 
   // Pickleball and volleyball courts
   if (world.courts) paintCourts(S, world.courts);
@@ -418,6 +423,7 @@ export function makePavedTest(world) {
   for (const w of world.walkways || []) items.push({ line: w.pts, half: w.width / 2, ...box(w.pts, w.width / 2 + 8) });
   for (const l of CAMPUS.lots) items.push({ poly: l.poly, ...box(l.poly, 8) });
   for (const p of world.plazas || []) items.push({ poly: p, ...box(p, 8) });
+  for (const p of [...(world.extraLots || []), ...(world.extraWalks || [])]) items.push({ poly: p, ...box(p, 8) });
   for (const t of TRACED_PAVING) items.push({ poly: t.poly, ...box(t.poly, 8) });
   for (const t of TRACED_WALKS) items.push({ line: t.pts, half: t.width / 2, ...box(t.pts, t.width / 2 + 8) });
   return (x, y, m = 0) => {

@@ -1,0 +1,445 @@
+// The stairs up to Hotchkiss from the plaza at the west end of the entrance lot, from photos
+// of them (written observations, no imagery copied) laid on the 2023 USGS LiDAR, whose ground
+// points show every flight and landing and whose low returns trace the walls:
+// - the plaza: concrete from the lot's curb to a low hedge, at the foot of the stairs, with
+//   three square stacked-stone bollards where the striped crossing from Placerita meets it
+// - the stairs climb southwest up the slope: a wide curved fan of two steps, a landing, two
+//   more curved steps and a landing, a straight flight of seven to a long landing, then five
+//   more to the walk on top
+// - stacked-stone walls with pale caps along both sides, stepping up with the stairs (the one
+//   on the north holds back the hill, ivy and pines above it); a stone pier at the bottom of
+//   each, with a black post lantern and a navy banner (the crest on one, "100" on the other)
+//   and the PRIVATE RESIDENCES sign on the north one; black pipe handrails
+// - across the crossing, asphalt out to the drive by the guard shack, and a bed of boulders
+//   and shrubs between the north pier and the drive
+// - along the walk: a stone pier with a lantern and banner, a domed black trash can and the
+//   campus directory on its stone post
+import * as THREE from 'three';
+import { heightAtCampus, addSurface, capGround } from './terrain.js';
+import { mat, GEOM } from './models.js';
+import { stoneTexture, stoneBox } from './fireplace.js';
+
+// The frame: s up the stairs (southwest), w across them (southeast), from the north pier
+const O = [-57.4, -40.0], U = [-0.627, -0.779], N = [0.779, -0.627];
+const P = (s, w) => [O[0] + s * U[0] + w * N[0], O[1] + s * U[1] + w * N[1]];
+const toSW = (x, y) => { const dx = x - O[0], dy = y - O[1]; return [dx * U[0] + dy * U[1], dx * N[0] + dy * N[1]]; };
+
+// Where each run of steps starts (s), from the LiDAR ground profile
+const sA = (w) => -1.75 + 0.03 * (w - 4) ** 2; // the lower curved pair
+const sB = (w) => 1.0 + 0.012 * (w - 2) ** 2; // the upper curved pair
+const TREAD = 0.45;
+const C0 = 4.3, C1 = 7.6, CN = 7; // the flight to the long landing
+const D0 = 12.0, D1 = 13.6, DN = 5; // the last flight
+const TOP = 14.0;
+// Heights above the plaza: the two landings in the fan, the long landing, the top
+const LA = 0.42, LB = 0.83, LC = 2.15, LD = 3.07;
+
+// The stairs' edges: the north wall's inside face, and the hedge then the south wall
+const lerp = (pts, s) => {
+  if (s <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (s <= pts[i][0]) { const [s0, w0] = pts[i - 1], [s1, w1] = pts[i]; return w0 + ((w1 - w0) * (s - s0)) / (s1 - s0); }
+  return pts[pts.length - 1][1];
+};
+const NORTH = [[-0.75, -0.4], [2.0, 1.0], [TOP, 3.4]];
+const SOUTH = [[-0.6, 10.4], [C0, 6.2], [TOP, 4.36]];
+const wN = (s) => lerp(NORTH, s), wS = (s) => lerp(SOUTH, s);
+
+// Height of the stairs above the plaza at (s, w)
+function rel(s, w) {
+  if (s >= D0) return LC + (Math.min(DN, Math.floor((s - D0) / ((D1 - D0) / DN)) + 1) * (LD - LC)) / DN;
+  if (s >= C0) return LB + (Math.min(CN, Math.floor((s - C0) / ((C1 - C0) / CN)) + 1) * (LC - LB)) / CN;
+  const b = sB(w), a = sA(w);
+  if (s >= b + TREAD) return LB;
+  if (s >= b) return (LA + LB) / 2;
+  if (s >= a + TREAD) return LA;
+  if (s >= a) return LA / 2;
+  return 0;
+}
+// The same, smoothed into ramps (for handrails): nosing to nosing
+function railRel(s, w) {
+  const pts = [[sA(w), 0], [sA(w) + 2 * TREAD, LA], [sB(w), LA], [sB(w) + 2 * TREAD, LB], [C0, LB], [C1, LC], [D0, LC], [D1, LD]];
+  return lerp(pts, s);
+}
+const inside = (s, w) => s >= sA(w) && s <= TOP && w >= wN(s) && w <= wS(s);
+
+// Campus outline of the stairs (for paving around them and keeping trees off)
+function outline() {
+  const pts = [];
+  for (let w = -0.4; w <= 10.4; w += 0.5) pts.push(P(sA(w), w));
+  for (let s = -0.6; s <= TOP; s += 1) pts.push(P(s, wS(s) + 0.6));
+  for (let s = TOP; s >= -0.75; s -= 1) pts.push(P(s, wN(s) - 0.6));
+  pts.push(P(-1.7, -1.4));
+  return pts;
+}
+
+export function planHotchkissStairs(world) {
+  const h0 = heightAtCampus(...P(-3, 4)); // the plaza
+  // Carve the 2 m ground down under the stairs and a band past each wall, so it can't poke
+  // through the steps (the walls and the ivy bank behind them cover the band)
+  const box = outline().concat([P(-1, -3.5), P(TOP + 1, 1), P(TOP + 1, 7.5), P(4, 9.5)]);
+  const xs = box.map((p) => p[0]), ys = box.map((p) => p[1]);
+  const orig = new Map();
+  capGround(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3, (x, y, h) => {
+    const [s, w] = toSW(x, y);
+    if (s < -1.2 || s > TOP + 0.6) return null;
+    if (s < sA(Math.min(w, 10.4)) + 0.3) return null; // the plaza in front
+    const lo = wN(s) - 2.6, hi = wS(s) + 2.6;
+    if (w < lo || w > hi) return null;
+    orig.set(`${x},${y}`, h);
+    return h0 + rel(Math.max(s, sA(w)), Math.min(Math.max(w, wN(s)), wS(s))) - 0.06;
+  });
+  // Walking on them
+  addSurface(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), (x, y) => {
+    const [s, w] = toSW(x, y);
+    return inside(s, w) ? h0 + rel(s, w) : null;
+  });
+
+  // The plaza: from the bollards and the lot's curb to the hedge and the foot of the stairs
+  const plaza = [[-57.0, -37.2], [-50.9, -37.85], [-51.2, -39.5], [-38, -41.95], [-38, -47.3], [-48.9, -46.75]];
+  for (let w = 10.4; w >= -0.4; w -= 0.5) plaza.push(P(sA(w) + 0.05, w));
+  plaza.push(P(-1.7, -0.4), P(-1.7, -1.4));
+  world.stairs = {
+    h0,
+    plaza,
+    // The walk on along the lot's south curb to the east end (the traced walk leaves a strip);
+    // its north edge tucks under the lot
+    walk: [[-38.5, -39.6], [13.1, -49.2], [13.1, -55], [8, -54], [4, -53], [0, -52.5], [-4.5, -51], [-12, -50], [-20, -48], [-28, -46.8], [-38.5, -47.3]],
+    // Asphalt from the drive by the guard shack down to the bollards
+    asphalt: [[-62, -25.6], [-49.4, -28.9], [-50.9, -37.75], [-57.2, -37.2], [-60.5, -34.5], [-62.5, -30]],
+    keepClear: [outline(), [[-60.2, -35.8], [-56.6, -36.4], [-56.8, -39.3], [-58.4, -40.6], [-60.8, -38.5]]],
+  };
+  // The striped crossing from Placerita's north curb to the bollards: two side lines and
+  // bars across, 6 m wide
+  const b0 = [-53.6, -37.3], b1 = [-51.5, -4.0];
+  const L = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]), tx = (b1[0] - b0[0]) / L, ty = (b1[1] - b0[1]) / L;
+  const paint = [];
+  for (const side of [-1, 1]) paint.push([(b0[0] + b1[0]) / 2 + ty * side * 2.85, (b0[1] + b1[1]) / 2 - tx * side * 2.85, tx, ty, L - 0.6, 0.3]);
+  for (let t = 1.0; t < L - 0.4; t += 1.3) paint.push([b0[0] + tx * t, b0[1] + ty * t, -ty, tx, 5.7, 0.45]);
+  world.stairs.paint = paint;
+  world.stairs.orig = orig;
+}
+
+// Text on a navy panel (the PRIVATE RESIDENCES sign) or a banner
+function panelTexture(draw, w = 256, h = 384) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+function shield(ctx, cx, cy, s, fill) {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy - s); ctx.lineTo(cx + s, cy + s * 0.2);
+  ctx.quadraticCurveTo(cx + s * 0.9, cy + s * 1.05, cx, cy + s * 1.35);
+  ctx.quadraticCurveTo(cx - s * 0.9, cy + s * 1.05, cx - s, cy + s * 0.2);
+  ctx.closePath(); ctx.fill();
+}
+const NAVY = '#1f2c4f', GOLD = '#c9a227';
+const crestBanner = () => panelTexture((ctx, w, h) => {
+  ctx.fillStyle = NAVY; ctx.fillRect(0, 0, w, h);
+  shield(ctx, w / 2, h * 0.42, 62, GOLD);
+  shield(ctx, w / 2, h * 0.42, 50, NAVY);
+  ctx.fillStyle = GOLD; ctx.font = 'bold 44px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('100', w / 2, h * 0.44);
+});
+const hundredBanner = () => panelTexture((ctx, w, h) => {
+  ctx.fillStyle = NAVY; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#f2f0ea'; ctx.lineWidth = 10;
+  ctx.beginPath(); ctx.arc(w / 2, h * 0.42, 86, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(w / 2, h * 0.42, 72, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#f2f0ea'; ctx.font = 'bold 74px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('100', w / 2, h * 0.43);
+  ctx.font = 'bold 20px Arial, sans-serif'; ctx.fillText('1927 · 2027', w / 2, h * 0.75);
+});
+const residencesSign = () => panelTexture((ctx, w, h) => {
+  ctx.fillStyle = NAVY; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#d8d4c8'; ctx.lineWidth = 6; ctx.strokeRect(8, 8, w - 16, h - 16);
+  shield(ctx, w / 2, 92, 34, '#f2f0ea');
+  ctx.fillStyle = '#f2f0ea'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = 'bold 34px Arial, sans-serif';
+  ctx.fillText('PRIVATE', w / 2, 200); ctx.fillText('RESIDENCES', w / 2, 240, w - 30);
+  ctx.font = '19px Arial, sans-serif';
+  ctx.fillText('Residents & guests only', w / 2, 300, w - 30);
+}, 256, 360);
+const directoryFace = () => panelTexture((ctx, w, h) => {
+  ctx.fillStyle = '#f6f5f1'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = NAVY; ctx.fillRect(0, 0, 10, h);
+  // a little campus map: lots, buildings, walks
+  ctx.fillStyle = '#d9dee6'; ctx.fillRect(28, 28, w - 56, h * 0.5);
+  ctx.fillStyle = '#7d8896';
+  for (const [x, y, bw, bh] of [[40, 50, 50, 30], [110, 44, 36, 60], [160, 90, 60, 26], [60, 120, 40, 50], [150, 150, 70, 30]]) ctx.fillRect(x, y, bw, bh);
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(30, 110); ctx.lineTo(220, 130); ctx.stroke();
+  ctx.fillStyle = '#c4342b'; ctx.beginPath(); ctx.arc(120, 140, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = NAVY; ctx.font = 'bold 30px Arial, sans-serif'; ctx.textAlign = 'left'; ctx.fillText('Directory', 30, h * 0.62);
+  ctx.fillStyle = '#6a7180';
+  for (let k = 0; k < 9; k++) ctx.fillRect(30 + (k % 2) * 105, h * 0.68 + Math.floor(k / 2) * 18, 90, 6);
+}, 256, 400);
+
+export function buildHotchkissStairs(world, boxes) {
+  const st = world.stairs;
+  if (!st) return;
+  const { h0 } = st;
+  const scene = world.scene, colliders = world.colliders, shadows = !world.lowSpec;
+  const A = Math.atan2(U[1], U[0]); // boxes' local x runs up the stairs
+  const CONC = 0xbab3a5, CAP = 0xd8ccb2, BLACK = 0x1b1b1b;
+  const stoneMat = new THREE.MeshLambertMaterial({ map: stoneTexture() });
+  const g = (s, w) => heightAtCampus(...P(s, w));
+  // A box between two campus points (its length along them), y0..y1 high, d thick
+  const between = (color, p, q, y0, y1, d) => {
+    const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    boxes.add(color, (p[0] + q[0]) / 2, (y0 + y1) / 2, -(p[1] + q[1]) / 2, L, y1 - y0, d, Math.atan2(q[1] - p[1], q[0] - p[0]));
+  };
+  const stoneBetween = (p, q, y0, y1, d) => {
+    const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const m = stoneBox(L, y1 - y0, d, stoneMat);
+    m.position.set((p[0] + q[0]) / 2, (y0 + y1) / 2, -(p[1] + q[1]) / 2);
+    m.rotation.y = Math.atan2(q[1] - p[1], q[0] - p[0]); m.castShadow = shadows;
+    scene.add(m);
+  };
+  const stoneAt = (x, y, sx, sz, y0, y1, ry = A) => {
+    const m = stoneBox(sx, y1 - y0, sz, stoneMat);
+    m.position.set(x, (y0 + y1) / 2, -y); m.rotation.y = ry; m.castShadow = shadows;
+    scene.add(m);
+  };
+  const wallPoly = (pts, kind, top) => colliders.addPoly(pts.map(([x, y]) => [x, -y]), kind, top);
+
+  // ---- the steps: each tread a solid block from below the ground up to its top ----
+  const bottom = h0 - 0.35;
+  // a curved tread between front(w) and front(w) + depth, cut to the walls, in 0.5 m pieces
+  const curved = (front, depth, top) => {
+    const ws = [];
+    for (let w = -0.6; w <= 10.6; w += 0.5) ws.push(w);
+    for (let i = 0; i < ws.length - 1; i++) {
+      const wa = ws[i], wb = ws[i + 1], wm = (wa + wb) / 2, sm = front(wm) + depth / 2;
+      const lo = Math.max(wa, wN(sm)), hi = Math.min(wb, wS(sm));
+      if (hi - lo < 0.05) continue;
+      const f0 = P(front(lo), lo), f1 = P(front(hi), hi), k0 = P(front(lo) + depth, lo), k1 = P(front(hi) + depth, hi);
+      const c = [(f0[0] + f1[0] + k0[0] + k1[0]) / 4, (f0[1] + f1[1] + k0[1] + k1[1]) / 4];
+      const ax = (k0[0] + k1[0] - f0[0] - f1[0]) / 2, ay = (k0[1] + k1[1] - f0[1] - f1[1]) / 2;
+      boxes.add(CONC, c[0], (bottom + top) / 2, -c[1], Math.hypot(ax, ay), top - bottom, Math.hypot(f1[0] - f0[0], f1[1] - f0[1]) + 0.03, Math.atan2(ay, ax));
+    }
+  };
+  curved(sA, TREAD, h0 + LA / 2);
+  curved((w) => sA(w) + TREAD, sB(4) - sA(4) - TREAD, h0 + LA); // the first landing, out to sB
+  curved(sB, TREAD, h0 + (LA + LB) / 2);
+  curved((w) => sB(w) + TREAD, 0.6, h0 + LB);
+  // straight runs: the landing, the flights, the long landing, the top
+  // (a little wider than the stairs where the walls slant: the walls hide the overlap)
+  const run = (s0, s1, top) => {
+    const sm = (s0 + s1) / 2, lo = Math.min(wN(s0), wN(s1)), hi = Math.max(wS(s0), wS(s1));
+    const [x, y] = P(sm, (lo + hi) / 2);
+    boxes.add(CONC, x, (bottom + top) / 2, -y, s1 - s0 + 0.02, top - bottom, hi - lo, A);
+  };
+  // the landing between the fan and the flight (from the fan's back edge on)
+  for (let s = sB(4) + TREAD + 0.4; s < C0 - 0.01; s += 0.4) run(s, Math.min(C0, s + 0.4), h0 + LB);
+  const flight = (s0, s1, n, from, to) => { for (let k = 0; k < n; k++) run(s0 + ((s1 - s0) * k) / n, s0 + ((s1 - s0) * (k + 1)) / n, h0 + from + ((to - from) * (k + 1)) / n); };
+  flight(C0, C1, CN, LB, LC);
+  for (let s = C1; s < D0 - 0.01; s += 1.1) run(s, Math.min(D0, s + 1.1), h0 + LC);
+  flight(D0, D1, DN, LC, LD);
+  run(D1, TOP, h0 + LD);
+
+  // ---- the walls, stepping up with the stairs, with pale caps ----
+  const wall = (edge, out, s0, s1, extra, thick) => {
+    const pts = [];
+    for (let s = s0; s < s1 - 0.01; s += 1.3) pts.push(s);
+    pts.push(s1);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const p = P(a, edge(a) + (out * thick) / 2), q = P(b, edge(b) + (out * thick) / 2);
+      const lvl = h0 + Math.max(rel(b - 0.05, edge(b) - out * 0.3), rel(a, edge(a) - out * 0.3));
+      const top = lvl + extra;
+      const lo = Math.min(g(a, edge(a) + out * thick), g(b, edge(b) + out * thick), h0 + rel(a, edge(a) - out * 0.3)) - 0.4;
+      stoneBetween(p, q, lo, top, thick);
+      between(CAP, p, q, top, top + 0.09, thick + 0.1);
+      const pa = P(a, edge(a)), pb = P(b, edge(b)), qa = P(a, edge(a) + out * thick), qb = P(b, edge(b) + out * thick);
+      wallPoly([pa, pb, qb, qa], 'wall', top + 0.1);
+    }
+  };
+  wall(wN, -1, -0.75, TOP, 1.05, 0.6);
+  wall((s) => wS(s), 1, C0 + 0.45, TOP, 0.75, 0.5);
+  // the ivy bank behind each wall, back up to the hill the LiDAR saw, over the carved band
+  {
+    const ivy = new THREE.MeshLambertMaterial({ color: 0x3f5f2e, side: THREE.DoubleSide });
+    const pos = [];
+    const orig = (x, y) => {
+      // the hill's height before the carve, from the uncarved nodes around
+      let best = null;
+      for (const [k, h] of st.orig) { const [nx, ny] = k.split(',').map(Number); const d = Math.hypot(nx - x, ny - y); if (d < 2.9 && (!best || d < best.d)) best = { d, h }; }
+      return best ? best.h : heightAtCampus(x, y);
+    };
+    const bank = (edge, out, s0, s1, extra, thick) => {
+      const ss = [];
+      for (let s = s0; s <= s1 + 0.01; s += 0.65) ss.push(Math.min(s, s1));
+      const rows = ss.map((s) => {
+        const top = h0 + rel(s, edge(s) - out * 0.3) + extra;
+        const row = [];
+        for (const d of [thick, thick + 0.9, thick + 1.9, thick + 3.0]) {
+          const [x, y] = P(s, edge(s) + out * d);
+          const h = d === thick ? Math.min(top - 0.02, orig(x, y)) : orig(x, y);
+          row.push([x, Math.max(h, heightAtCampus(x, y)) + 0.03, -y]);
+        }
+        return row;
+      });
+      for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < 3; j++) {
+        const a = rows[i][j], b = rows[i][j + 1], c = rows[i + 1][j + 1], d = rows[i + 1][j];
+        pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+      }
+    };
+    bank(wN, -1, -0.2, TOP, 1.05, 0.6);
+    bank((s) => wS(s), 1, C0 + 0.45, TOP, 0.75, 0.5);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, ivy); m.receiveShadow = true;
+    scene.add(m);
+  }
+
+  // ---- piers, lanterns and banners ----
+  const lantern = (x, y, base, post = 1.25) => {
+    boxes.add(BLACK, x, base + post / 2, -y, 0.11, post, 0.11, A);
+    boxes.add(BLACK, x, base + post + 0.03, -y, 0.3, 0.06, 0.3, A);
+    boxes.add(0xf1e6c8, x, base + post + 0.27, -y, 0.24, 0.42, 0.24, A);
+    for (const d of [-0.12, 0.12]) for (const e of [-0.12, 0.12]) {
+      const [px, py] = [x + U[0] * d + N[0] * e, y + U[1] * d + N[1] * e];
+      boxes.add(BLACK, px, base + post + 0.27, -py, 0.035, 0.46, 0.035, A);
+    }
+    const roof = new THREE.Mesh(GEOM.cone4, mat(BLACK, { flatShading: true }));
+    roof.scale.set(0.42, 0.16, 0.42); roof.rotation.y = A + Math.PI / 4; roof.position.set(x, base + post + 0.58, -y);
+    scene.add(roof);
+  };
+  // A plane's front faces campus direction (nx, ny) when turned this much
+  const facing = (nx, ny) => Math.atan2(nx, -ny);
+  const banner = (x, y, base, tex) => {
+    // an arm off the post, sideways, with the banner hanging under it facing down the stairs
+    boxes.add(BLACK, x + N[0] * 0.3, base + 1.07, -(y + N[1] * 0.3), 0.6, 0.04, 0.04, Math.atan2(N[1], N[0]));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.76), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
+    m.position.set(x + N[0] * 0.34, base + 0.66, -(y + N[1] * 0.34));
+    m.rotation.y = facing(-U[0], -U[1]);
+    scene.add(m);
+  };
+  const pier = (s, w, height, tex, sign) => {
+    const [x, y] = P(s, w), gp = Math.min(g(s, w), h0 + rel(s, w));
+    const top = h0 + height;
+    stoneAt(x, y, 0.95, 0.95, gp - 0.3, top);
+    boxes.add(CAP, x, top + 0.06, -y, 1.08, 0.12, 1.08, A);
+    lantern(x, y, top + 0.12);
+    if (tex) banner(x, y, top + 0.12, tex);
+    if (sign) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.5), new THREE.MeshLambertMaterial({ map: residencesSign() }));
+      m.position.set(x + N[0] * 0.485, top - 0.45, -(y + N[1] * 0.485));
+      m.rotation.y = facing(N[0], N[1]);
+      scene.add(m);
+    }
+    colliders.addCircle(x, -y, 0.62, 'pier', top + 1.6);
+  };
+  pier(-1.2, -0.85, 1.65, crestBanner(), true);
+  pier(C0, wS(C0) + 0.5, LB + 0.95, hundredBanner(), false);
+  // lanterns along the walls, higher up
+  for (const s of [C1 + 0.2, TOP - 0.3]) { const [x, y] = P(s, wN(s) - 0.3); lantern(x, y, h0 + rel(s, wN(s) + 0.3) + 1.05 + 0.09); }
+  { const s = 10.0, [x, y] = P(s, wS(s) + 0.25); lantern(x, y, h0 + rel(s, wS(s) - 0.3) + 0.75 + 0.09); }
+
+  // ---- black pipe handrails: along the north wall, down the fan, up the middle ----
+  const rail = (wf, s0, s1, step = 0.5) => {
+    let prev = null;
+    let lastPost = -9;
+    for (let s = s0; s <= s1 + 1e-6; s += step) {
+      const w = wf(s), [x, y] = P(s, w), hy = h0 + railRel(s, w) + 0.9;
+      if (prev) {
+        const L = Math.hypot(x - prev.p[0], y - prev.p[1]);
+        boxes.add(BLACK, (x + prev.p[0]) / 2, (hy + prev.h) / 2, -(y + prev.p[1]) / 2, Math.hypot(L, hy - prev.h), 0.05, 0.05, Math.atan2(y - prev.p[1], x - prev.p[0]), Math.atan2(hy - prev.h, L));
+      }
+      if (s - lastPost >= 1.45 || s + step > s1 + 1e-6) {
+        const fy = h0 + rel(s, w);
+        boxes.add(BLACK, x, (fy + hy) / 2, -y, 0.05, hy - fy, 0.05, A);
+        lastPost = s;
+      }
+      prev = { p: [x, y], h: hy };
+    }
+  };
+  rail((s) => wN(s) + 0.2, 0.2, TOP - 0.2);
+  rail(() => 3.0, sA(3.0) + 0.15, C0 + 0.3);
+  rail(() => 6.4, sA(6.4) + 0.15, sB(6.4) + 1.0);
+  rail((s) => (wN(s) + wS(s)) / 2, C0 - 0.3, TOP - 0.2);
+
+  // ---- bollards where the crossing meets the plaza ----
+  for (const [x, y] of [[-55.35, -37.39], [-53.6, -37.5], [-51.85, -37.61]]) {
+    const gb = heightAtCampus(x, y);
+    stoneAt(x, y, 0.55, 0.55, gb - 0.1, gb + 0.82, Math.atan2(1, 0.06));
+    boxes.add(0x6b6157, x, gb + 0.85, -y, 0.57, 0.06, 0.57, Math.atan2(1, 0.06));
+    colliders.addCircle(x, -y, 0.38, 'bollard', gb + 0.9);
+  }
+
+  // ---- hedges along the plaza's south edge and up beside the fan ----
+  {
+    const hedge = [];
+    const line = (p, q) => {
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.ceil(L / 0.7);
+      for (let k = 0; k <= n; k++) hedge.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
+    };
+    line(P(-0.3, 10.85), P(C0 - 0.4, wS(C0 - 0.4) + 0.5));
+    line([-48.6, -47.35], [-41.5, -47.95]);
+    let seed = 5;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (const [x, y] of hedge) {
+      const m = new THREE.Mesh(GEOM.sphere, mat(rnd() < 0.5 ? 0x3e5a2f : 0x4a6a36));
+      const r = 0.55 + rnd() * 0.15;
+      m.scale.set(r * 1.25, r * 0.95, r * 1.25);
+      m.position.set(x, heightAtCampus(x, y) + 0.45, -y); m.rotation.y = rnd() * 3; m.castShadow = shadows;
+      scene.add(m);
+      if (rnd() < 0.5) { // white flowers
+        const f = new THREE.Mesh(GEOM.sphere, mat(0xeeeee6)); f.scale.setScalar(0.12);
+        f.position.set(x + (rnd() - 0.5) * 0.6, heightAtCampus(x, y) + 0.85, -y + (rnd() - 0.5) * 0.6); scene.add(f);
+      }
+      colliders.addCircle(x, -y, 0.5, 'hedge', heightAtCampus(x, y) + 1);
+    }
+  }
+
+  // ---- the bed of boulders and shrubs between the north pier and the drive ----
+  {
+    const curb = [[-60.0, -35.9], [-56.9, -36.5]];
+    between(0xb9b3a8, curb[0], curb[1], heightAtCampus(-58.4, -36.2) - 0.05, heightAtCampus(-58.4, -36.2) + 0.16, 0.2);
+    boxes.add(0x6b5440, -58.6, heightAtCampus(-58.6, -38) + 0.04, 38, 2.6, 0.08, 2.8, 0.2);
+    const rocks = [[-58.0, -37.2, 0.45], [-58.7, -37.0, 0.35], [-59.3, -37.6, 0.5], [-57.6, -37.9, 0.3], [-59.9, -36.8, 0.38]];
+    for (const [x, y, r] of rocks) {
+      const m = new THREE.Mesh(GEOM.sphere, mat(0xc8b48e, { flatShading: true }));
+      m.scale.set(r * 1.3, r * 0.75, r); m.position.set(x, heightAtCampus(x, y) + r * 0.25, -y); m.rotation.y = x * 7;
+      m.castShadow = shadows; scene.add(m);
+    }
+    for (const [x, y, r, c] of [[-59.0, -38.6, 0.6, 0x5b7a40], [-60.3, -37.8, 0.75, 0x6b8a4a], [-58.0, -38.5, 0.45, 0x8a9c5a]]) {
+      const m = new THREE.Mesh(GEOM.sphere, mat(c)); m.scale.set(r * 1.2, r, r * 1.2); m.position.set(x, heightAtCampus(x, y) + r * 0.6, -y);
+      m.castShadow = shadows; scene.add(m);
+    }
+  }
+
+  // ---- along the walk: a pier with a lantern and banner, a trash can, the directory ----
+  {
+    const [x, y] = [-37.2, -47.9], gp = heightAtCampus(x, y);
+    stoneAt(x, y, 0.75, 0.75, gp - 0.1, gp + 1.05, 0.2);
+    boxes.add(0xd8ccb2, x, gp + 1.1, -y, 0.86, 0.1, 0.86, 0.2);
+    lantern(x, y, gp + 1.15);
+    banner(x, y, gp + 1.15, hundredBanner());
+    colliders.addCircle(x, -y, 0.5, 'pier', gp + 2.8);
+  }
+  {
+    const [x, y] = [-35.9, -47.7], gc = heightAtCampus(x, y);
+    const body = new THREE.Mesh(GEOM.cyl, mat(0x1e1e1e)); body.scale.set(0.62, 0.95, 0.62); body.position.set(x, gc + 0.48, -y); body.castShadow = shadows; scene.add(body);
+    for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; boxes.add(0x2c2c2c, x + Math.cos(a) * 0.31, gc + 0.5, -(y + Math.sin(a) * 0.31), 0.04, 0.9, 0.06, -a); }
+    const dome = new THREE.Mesh(GEOM.sphere, mat(0x1e1e1e)); dome.scale.set(0.66, 0.42, 0.66); dome.position.set(x, gc + 0.98, -y); scene.add(dome);
+    colliders.addCircle(x, -y, 0.36, 'can', gc + 1.2);
+  }
+  {
+    const [x, y] = [-29.5, -47.6], gd = heightAtCampus(x, y), fx = 0.5, fy = 0.866; // facing the walk
+    const face = facing(fx, fy), along = Math.atan2(-fx, fy);
+    stoneAt(x, y, 0.7, 0.42, gd - 0.1, gd + 1.0, along);
+    boxes.add(NAVY_HEX, x, gd + 1.75, -y, 0.82, 1.5, 0.12, along);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 1.12), new THREE.MeshLambertMaterial({ map: directoryFace() }));
+    m.position.set(x + fx * 0.07, gd + 1.75, -(y + fy * 0.07));
+    m.rotation.y = face;
+    scene.add(m);
+    colliders.addCircle(x, -y, 0.45, 'sign', gd + 2.6);
+  }
+}
+const NAVY_HEX = 0x1f2c4f;

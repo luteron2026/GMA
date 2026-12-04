@@ -16,6 +16,7 @@ import { planDixonFireplace, DixonFireplace } from './fireplace.js';
 import { buildTrophyCoffee, buildTrophyNorth } from './trophy.js';
 import { buildMacArthurFront } from './macarthur.js';
 import { planGuardShack, buildGuardShack } from './shack.js';
+import { planHotchkissStairs, buildHotchkissStairs } from './stairs.js';
 import { planMustangGrill, buildMustangGrill } from './grill.js';
 
 // Convert campus (x east, y north) to world [x, z]
@@ -64,6 +65,7 @@ export class World {
     this.labels = [];
     this.groundY = groundY;
     setTerrainStride(lowSpec ? 2 : 1);
+    planHotchkissStairs(this); // first: it carves the ground under the stairs to Hotchkiss
     this.site = planSite(this); // fountains, pool, courtyards from the Street View notes
     this.street = planStreetscape(this); // signs, poles, fences, gates from the Street View notes
     this.courts = planCourts(); // pickleball and sand volleyball at West Campus
@@ -72,7 +74,11 @@ export class World {
     const walks = planWalkways(this, (b) => this.doorEdge(b));
     this.walkways = walks.walks;
     this.plazas = walks.pads;
-    this.keepClear = []; // campus polygons where no tree or shrub grows (planting beds, signs)
+    this.plazas.push(this.stairs.plaza);
+    this.extraWalks = [this.stairs.walk];
+    this.extraLots = [this.stairs.asphalt]; // paving the map doesn't have, and painted lines
+    this.extraPaint = this.stairs.paint;
+    this.keepClear = [...this.stairs.keepClear]; // campus polygons where no tree or shrub grows (planting beds, signs)
     this.planTrophy();
     planMustangGrill(this); // the Mustang Grill's decks on the Dunkin Student Center
     planGuardShack(this); // the Campus Safety booth at the entrance drive
@@ -104,6 +110,7 @@ export class World {
     this.buildTrophy(extra);
     buildMustangGrill(this, extra);
     buildGuardShack(this, extra);
+    buildHotchkissStairs(this, extra);
     buildTrophyNorth(this, extra); // the walk-up window on North Campus
     if (this.fireSpot) this.fireplace = new DixonFireplace(this, this.fireSpot, extra);
     this.buildBackyardPools();

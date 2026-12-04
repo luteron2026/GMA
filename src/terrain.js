@@ -78,13 +78,35 @@ function inPoly(x, y, poly) {
   return inside;
 }
 
+// A walkable surface given by a function (stairs): at(x, y) is its height at a campus point
+// inside the box, or null where it isn't. Like platforms, only people, cars and the camera
+// stand on it.
+export function addSurface(x0, y0, x1, y1, at) {
+  PLATFORMS.push({ at, x0, x1, y0, y1 });
+}
+
+// Lower the detailed grid where something built sits below the LiDAR's 2 m ground (the
+// stair channel between its walls): cap(x, y, h) is the most a grid node there (now h high)
+// may be, or null to leave it. Call before anything reads heights or builds the terrain mesh.
+export function capGround(x0, y0, x1, y1, cap) {
+  const g = CORE;
+  const i0 = Math.max(0, Math.ceil((x0 - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.floor((x1 - g.x0) / g.step));
+  const j0 = Math.max(0, Math.ceil((y0 - g.y0) / g.step)), j1 = Math.min(g.ny - 1, Math.floor((y1 - g.y0) / g.step));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const k = j * g.nx + i;
+    const c = cap(g.x0 + i * g.step, g.y0 + j * g.step, g.h[k]);
+    if (c != null && g.h[k] > c) g.h[k] = c;
+  }
+}
+
 // Ground height at a world-space point (x, z), raised floors included
 export function groundY(x, z) {
   const y = -z;
   let h = heightAtCampus(x, y);
   for (const p of PLATFORMS) {
-    if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1 || p.top <= h) continue;
-    if (inPoly(x, y, p.poly)) h = p.top;
+    if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) continue;
+    if (p.at) { const t = p.at(x, y); if (t != null && t > h) h = t; continue; }
+    if (p.top > h && inPoly(x, y, p.poly)) h = p.top;
   }
   return h;
 }

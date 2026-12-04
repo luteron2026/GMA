@@ -293,6 +293,31 @@ for nd in root.findall('node'):
 # ---------------------------------------------------------------- lots and parking stalls
 aisles = [ln for r, ln in road_geoms if r['kind'] == 'aisle']
 lot_shapes = [ln.buffer(8.5, cap_style=2) for ln in aisles]
+# The lot by the entrance on Placerita: OpenStreetMap's aisle runs a little too flat, so its
+# south row (along the walk to the Hotchkiss stairs) lands up to 3 m north of the parked cars
+# in the aerial photo at its west end. That row sits this far from the aisle's center line
+# instead of 5.6 m: (at the aisle's west end, at its east end).
+ENTRY_AISLE_AT = Point(-48, -26.5)
+SOUTH_ROW_OFF = (8.7, 6.5)
+entry_aisle = min(aisles, key=lambda ln: ln.distance(ENTRY_AISLE_AT)) if aisles else None
+if entry_aisle is not None and entry_aisle.distance(ENTRY_AISLE_AT) > 2: entry_aisle = None
+def row_off(ln, d, side):
+    if ln is not entry_aisle or side != -1: return 5.6
+    a0, a1 = SOUTH_ROW_OFF
+    (x0, _), (x1, _) = ln.coords[0], ln.coords[-1]
+    t = d / ln.length if x1 > x0 else 1 - d / ln.length # 0 at the west end
+    return a0 + (a1 - a0) * t
+if entry_aisle is not None:
+    # Paved out to the back of the moved row
+    L = entry_aisle.length
+    ds = [L * k / 8 for k in range(9)]
+    back = []
+    for d in reversed(ds):
+        p, q = entry_aisle.interpolate(max(0, d - 1)), entry_aisle.interpolate(min(L, d + 1))
+        a = math.atan2(q.y - p.y, q.x - p.x) - math.pi / 2  # side -1, as in the stall loop
+        o, c = row_off(entry_aisle, d, -1) + 2.9, entry_aisle.interpolate(d)
+        back.append((c.x + math.cos(a) * o, c.y + math.sin(a) * o))
+    lot_shapes.append(Polygon([entry_aisle.interpolate(d).coords[0] for d in ds] + back).buffer(0))
 for wid, (tags, pts) in ways.items():
     if tags.get('amenity') == 'parking' and len(pts) > 3:
         lot_shapes.append(Polygon(pts).buffer(0))
@@ -389,7 +414,8 @@ for ln in aisles:
         a = math.atan2(p2.y - p1.y, p2.x - p1.x)
         for side in (-1, 1):
             nx, ny = math.cos(a + side * math.pi / 2), math.sin(a + side * math.pi / 2)
-            c = Point(p.x + nx * 5.6, p.y + ny * 5.6)
+            off = row_off(ln, d, side)
+            c = Point(p.x + nx * off, p.y + ny * off)
             footprint = Point(c.x, c.y).buffer(1.3)
             if not lots_geom.contains(c) or blocked.intersects(footprint) or not INSIDE.contains(c):
                 continue
@@ -558,9 +584,9 @@ places = {
     # to it leaves campus
     'hillBase': open_near(45, -168, avoid_roads=False),
     'hill': [121, -231],
-    'cartHotchkiss': open_near(-70, -95),
-    'cartDunkin': open_near(150, -120),
-    'cartDorms': open_near(-180, -135),
+    'cartHotchkiss': [-90.0, -100.0],  # level paving near each building (picked in the game)
+    'cartDunkin': [175.0, -82.0],
+    'cartDorms': [-230.1, -157.1],
     'cartNorth': open_near(180, 150),
     'deanCart': open_near(20, -85),
     'mainEntrance': open_near(70, -45, avoid_roads=False),
