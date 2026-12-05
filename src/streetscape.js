@@ -108,6 +108,7 @@ export function planStreetscape(world) {
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
       // Gaps for driveways, roads and buildings
       if (nearRoad(mx, my, 1.2, ROADS, r) || nearBuilding(mx, my, 0.8) || !inCore(mx, my)) continue;
+      if (world.stairs && (pointInPoly(mx, my, world.stairs.apron) || distToPolyline(mx, my, world.stairs.apron, true) < 1.5)) continue; // paved over by the crossing
       segs.push({ x0, y0, x1, y1, nx: pts[i][2], ny: pts[i][3] });
     }
     plan.fences.push({ kind: f.kind, segs });
