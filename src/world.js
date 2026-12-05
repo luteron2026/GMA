@@ -845,9 +845,17 @@ export class World {
     for (const sgn of CAMPUS.signs) {
       const [x, z] = W([sgn.x, sgn.y]);
       const g = new THREE.Group();
+      // The post stops under the blades, which sit on cap brackets on top of it (a post
+      // running up through the middle of a blade would cover the street name)
       const post = new THREE.Mesh(GEOM.cyl, pole);
-      post.scale.set(0.14, 3.6, 0.14); post.position.y = 1.8; post.castShadow = !this.lowSpec;
+      post.scale.set(0.14, 2.95, 0.14); post.position.y = 1.475; post.castShadow = !this.lowSpec;
       g.add(post);
+      const n = sgn.names.length;
+      for (let i = 0; i < n; i++) {
+        const cap = new THREE.Mesh(GEOM.cyl, pole);
+        cap.scale.set(0.2, 0.06, 0.2); cap.position.y = 3.0 + i * 0.56;
+        g.add(cap);
+      }
       sgn.names.forEach((name, i) => {
         const m = bladeMat(name);
         const blade = new THREE.Group();
@@ -855,7 +863,7 @@ export class World {
         const back = new THREE.Mesh(plane, m); back.rotation.y = Math.PI;
         front.position.z = 0.02; back.position.z = -0.02;
         blade.add(front, back);
-        blade.position.y = 3.4 - i * 0.55;
+        blade.position.y = 3.28 + (n - 1 - i) * 0.56; // the first name on top
         blade.rotation.y = sgn.angles[i]; // local x along the street
         g.add(blade);
       });

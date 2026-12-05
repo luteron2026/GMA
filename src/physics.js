@@ -78,11 +78,9 @@ export class Colliders {
           if (d < min) {
             const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0;
             res.x = it.x + nx * min; res.z = it.z + nz * min;
-            res.hit = true; res.nx = nx; res.nz = nz;
+            res.hit = true; res.nx = nx; res.nz = nz; res.item = it;
           }
-        } else {
-          pushOutOfPoly(res, it.pts, r);
-        }
+        } else if (pushOutOfPoly(res, it.pts, r)) res.item = it;
       }
     }
     return res;
@@ -130,7 +128,7 @@ export function distToPolyEdge(x, z, pts) {
 function pushOutOfPoly(res, pts, r) {
   const inside = pointInPoly(res.x, res.z, pts);
   const e = distToPolyEdge(res.x, res.z, pts);
-  if (!inside && e.d >= r) return;
+  if (!inside && e.d >= r) return false;
   let nx = res.x - e.x, nz = res.z - e.z;
   let len = Math.hypot(nx, nz);
   if (len < 1e-6) { nx = 1; nz = 0; len = 1; }
@@ -139,6 +137,35 @@ function pushOutOfPoly(res, pts, r) {
   res.x = e.x + nx * r;
   res.z = e.z + nz * r;
   res.hit = true; res.nx = nx; res.nz = nz;
+  return true;
+}
+
+// Climbing over a fence (the player and the officers chasing them). Call after resolve()
+// with the direction the body is trying to go: keep pushing into a fence ('fence' colliders
+// are the low ones: rails, pickets, ranch fences) for a moment and you go over it. Returns
+// the hop { x0, z0, x1, z1, t } to play out with stepHop, or null.
+export function startHop(colliders, body, res, dirX, dirZ, dt) {
+  const it = res.item;
+  if (!res.hit || !it || it.tag !== 'fence' || -(dirX * res.nx + dirZ * res.nz) < 0.5) { body.pushT = 0; return null; }
+  body.pushT = (body.pushT || 0) + dt;
+  if (body.pushT < 0.2) return null;
+  body.pushT = 0;
+  // Land on the far side: straight across the fence, the first spot clear of everything
+  for (let d = 0.5; d <= 2.6; d += 0.15) {
+    const x = body.x - res.nx * d, z = body.z - res.nz * d;
+    if (!colliders.resolve(x, z, body.radius + 0.05).hit) return { x0: body.x, z0: body.z, x1: x, z1: z, t: 0 };
+  }
+  return null;
+}
+
+// Advance a hop by dt: moves the body, returns the height above the ground (0 when done)
+export function stepHop(body, dt, dur = 0.55) {
+  const h = body.hop;
+  h.t = Math.min(1, h.t + dt / dur);
+  body.x = h.x0 + (h.x1 - h.x0) * h.t;
+  body.z = h.z0 + (h.z1 - h.z0) * h.t;
+  if (h.t >= 1) { body.hop = null; return 0; }
+  return Math.sin(Math.PI * h.t) * 1.7;
 }
 
 export function distToPolyline(x, z, pts, loop = false) {

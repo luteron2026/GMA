@@ -1,6 +1,6 @@
 import { makePerson, dressPerson, animatePerson, poseRider } from './models.js';
 import { loadLook, saveLook } from './wardrobe.js';
-import { clamp } from './physics.js';
+import { clamp, startHop, stepHop } from './physics.js';
 import { groundY } from './terrain.js';
 
 
@@ -54,7 +54,7 @@ export class Player {
     if (this.vehicle) {
       const v = this.vehicle;
       this.x = v.x; this.z = v.z; this.heading = v.heading;
-      this.jumpH = 0; this.vy = 0;
+      this.jumpH = 0; this.vy = 0; this.hop = null;
       if (v.spec.rider) {
         // On a bike or scooter you're out in the open: ride it where everyone can see you
         if (this.mesh.parent !== v.mesh) v.mesh.add(this.mesh);
@@ -65,6 +65,16 @@ export class Player {
       return;
     }
     this.mesh.visible = true;
+
+    // Going over a fence: no steering until you're down on the other side
+    if (this.hop) {
+      this.jumpH = stepHop(this, dt); this.vy = 0;
+      this.phase += dt * 9;
+      animatePerson(this.mesh, this.phase, 0.6, { airborne: true });
+      this.mesh.position.set(this.x, groundY(this.x, this.z) + this.jumpH, this.z);
+      this.mesh.rotation.y = this.heading;
+      return;
+    }
 
     const sprint = inp.isDown('sprint');
     const fwd = inp.forward, turn = inp.turn;
@@ -82,6 +92,11 @@ export class Player {
 
     const r = g.world.colliders.resolve(this.x, this.z, this.radius);
     this.x = r.x; this.z = r.z;
+    // Keep walking into a low fence and you climb over it
+    if (this.speed > 1 && !this.airborne && (this.hop = startHop(g.world.colliders, this, r, this.fx, this.fz, dt))) {
+      g.audio.jump();
+      if (!this.hoppedOnce) { this.hoppedOnce = true; g.toast('🧗 Over the fence!'); }
+    }
     // Don't walk through vehicles
     for (const v of g.vehicles) {
       if (Math.abs(v.x - this.x) > 6 || Math.abs(v.z - this.z) > 6) continue;
@@ -216,7 +231,7 @@ export class Player {
 
   teleport(x, z, heading = Math.PI) {
     if (this.vehicle) this.exit();
-    this.x = x; this.z = z; this.heading = heading; this.speed = 0;
+    this.x = x; this.z = z; this.heading = heading; this.speed = 0; this.hop = null;
     this.mesh.position.set(x, groundY(x, z), z);
   }
 }
