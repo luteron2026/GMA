@@ -141,7 +141,7 @@ export function buildCourts(world, boxes) {
           boxes.add(0x2b2f33, x, heightAtCampus(x, y) + H / 2 - 0.1, -y, 0.07, H + 0.2, 0.07, 0);
         }
         const nx = -(y1 - y0) / L * 0.12, ny = (x1 - x0) / L * 0.12;
-        colliders.addPoly([[x0 - nx, -(y0 - ny)], [x1 - nx, -(y1 - ny)], [x1 + nx, -(y1 + ny)], [x0 + nx, -(y0 + ny)]], 'fence', g + H);
+        colliders.addPoly([[x0 - nx, -(y0 - ny)], [x1 - nx, -(y1 - ny)], [x1 + nx, -(y1 + ny)], [x0 + nx, -(y0 + ny)]], 'chainlink', g + H);
       }
     });
     // Light poles in the fence line, three down each long side (the campus map draws them)

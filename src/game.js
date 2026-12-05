@@ -212,11 +212,11 @@ export class Game {
     }
     const [dx, dz] = w.parkingSpot(...w.places.deanCart, Math.PI / 2, VEHICLE_TYPES.deanCart, 30);
     this.spawnVehicle('deanCart', dx, dz, Math.PI / 2);
-    // The white Campus Safety cart by the guard shack
+    // The black Campus Safety cart by the guard shack
     if (w.places.safetyCart) {
       const [sx, sz, sh] = w.places.safetyCart;
       const [x, z] = w.openVehicleSpot(sx, sz, sh, VEHICLE_TYPES.cart);
-      const v = new Vehicle(this, 'cart', x, z, sh, 0xffffff);
+      const v = new Vehicle(this, 'cart', x, z, sh, 0x1e1f22);
       v.label = 'Campus Safety Cart';
       v.home = { x, z, heading: sh };
       this.vehicles.push(v);

@@ -1,5 +1,5 @@
 import { makeImp, makeBoss, makeBible, makeFireball, makeOfficer, makeTicket, animatePerson } from './models.js';
-import { angleDiff } from './physics.js';
+import { angleDiff, startHop, stepHop } from './physics.js';
 import { groundY } from './terrain.js';
 
 // opts.kind: 'imp' (default), 'brute' (big, takes two hits to stun, hits harder) or
@@ -105,10 +105,18 @@ export class Imp {
     }
     this.heading += angleDiff(this.heading, want) * Math.min(1, dt * 6);
     if (this.state !== 'flee' && d < 1.3 * this.size) speed = 0;
+    // Officers climb fences too
+    if (this.hop) {
+      const h = stepHop(this, dt, 0.65);
+      this.animate(4, dt);
+      this.mesh.position.y += h;
+      return true;
+    }
     this.x += Math.sin(this.heading) * speed * dt;
     this.z += Math.cos(this.heading) * speed * dt;
     const r = g.world.colliders.resolve(this.x, this.z, this.radius);
     this.x = r.x; this.z = r.z;
+    if (this.human && speed > 1) this.hop = startHop(g.world.colliders, this, r, Math.sin(this.heading), Math.cos(this.heading), dt);
 
     // Contact with the player (not while they're up in the chopper)
     // (and not while you're jumping over it)

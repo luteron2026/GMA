@@ -465,7 +465,7 @@ export function buildStreetscape(world) {
         case 'railWindscreen':
           post(0x8b6a4e, 1.1, 0.15); rails(0x8b6a4e, [0.5, 0.95]);
           run(0x1f2a3a, 2.5, 1.25, 0.05, 1.6); run(0xe7b416, 0.08, 2.5, 0.09, 1.6); post(0x6a6e72, 2.5, 0.08, 1.6);
-          colliders.addPoly([[s.x0 + s.nx * 1.4, -(s.y0 + s.ny * 1.4)], [s.x1 + s.nx * 1.4, -(s.y1 + s.ny * 1.4)], [s.x1 + s.nx * 1.8, -(s.y1 + s.ny * 1.8)], [s.x0 + s.nx * 1.8, -(s.y0 + s.ny * 1.8)]], 'fence');
+          colliders.addPoly([[s.x0 + s.nx * 1.4, -(s.y0 + s.ny * 1.4)], [s.x1 + s.nx * 1.4, -(s.y1 + s.ny * 1.4)], [s.x1 + s.nx * 1.8, -(s.y1 + s.ny * 1.8)], [s.x0 + s.nx * 1.8, -(s.y0 + s.ny * 1.8)]], 'windscreen');
           break;
         case 'brickIron':
           post(0xa5553a, 1.6, 0.6); boxes.add(0x7d3f2a, s.x0, g0 + 1.62, -s.y0, 0.72, 0.12, 0.72, a);
