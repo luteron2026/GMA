@@ -75,7 +75,7 @@ export class World {
     this.walkways = walks.walks;
     this.plazas = walks.pads;
     this.plazas.push(this.stairs.plaza);
-    this.extraWalks = [this.stairs.walk];
+    this.extraWalks = [this.stairs.walk, this.stairs.terrace];
     this.extraLots = [this.stairs.asphalt, this.stairs.apron]; // paving the map doesn't have, and painted lines
     this.extraPaint = this.stairs.paint;
     this.keepClear = [...this.stairs.keepClear]; // campus polygons where no tree or shrub grows (planting beds, signs)
