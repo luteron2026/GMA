@@ -144,6 +144,42 @@ export function buildCourts(world, boxes) {
         colliders.addPoly([[x0 - nx, -(y0 - ny)], [x1 - nx, -(y1 - ny)], [x1 + nx, -(y1 + ny)], [x0 + nx, -(y0 + ny)]], 'chainlink', g + H);
       }
     });
+    // The gate: heavier posts either side of the opening, a rail across the top, and the door
+    // (a pipe frame with chain-link and a brace across the middle) hinged on one post and
+    // swung open outward to rest against the fence
+    {
+      const [mu, mv] = gateUV, dark = 0x2b2f33;
+      const gg = heightAtCampus(...b.P(mu, mv));
+      for (const u of [mu - 0.8, mu + 0.8]) {
+        const [x, y] = b.P(u, mv);
+        boxes.add(dark, x, gg + H / 2, -y, 0.12, H + 0.4, 0.12, 0);
+      }
+      const [hx0, hy0] = b.P(mu - 0.8, mv), [hx1, hy1] = b.P(mu + 0.8, mv);
+      boxes.add(dark, (hx0 + hx1) / 2, gg + H, -(hy0 + hy1) / 2, 1.6, 0.08, 0.08, Math.atan2(hy1 - hy0, hx1 - hx0));
+      // Door frame (court u, v): hinge just outside the post, door open 165 degrees
+      const W = 1.45, DH = 2.2, bot = 0.08, th = (165 * Math.PI) / 180;
+      const hinge = b.P(mu - 0.8, mv + 0.1);
+      const tip = b.P(mu - 0.8 + Math.cos(th), mv + 0.1 + Math.sin(th));
+      const door = new THREE.Group();
+      door.position.set(hinge[0], gg, -hinge[1]);
+      door.rotation.y = Math.atan2(tip[1] - hinge[1], tip[0] - hinge[0]); // local +x across the door
+      const frame = mat(dark);
+      const bar = (x, y, sx, sy) => { const m = new THREE.Mesh(GEOM.box, frame); m.scale.set(sx, sy, 0.05); m.position.set(x, y, 0); door.add(m); };
+      bar(0.04, bot + DH / 2, 0.06, DH); bar(W - 0.04, bot + DH / 2, 0.06, DH); // hinge and latch stiles
+      bar(W / 2, bot + DH, W, 0.06); bar(W / 2, bot, W, 0.06); bar(W / 2, bot + DH / 2, W, 0.05); // top, bottom, brace
+      const geo = new THREE.PlaneGeometry(W - 0.08, DH);
+      const uv = geo.getAttribute('uv');
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * (W - 0.08) / 0.12, uv.getY(k) * DH / 0.12);
+      const mesh = new THREE.Mesh(geo, link);
+      mesh.position.set(W / 2, bot + DH / 2, 0);
+      door.add(mesh);
+      for (const y of [0.5, DH - 0.4]) { const m = new THREE.Mesh(GEOM.box, frame); m.scale.set(0.1, 0.12, 0.1); m.position.set(-0.03, bot + y, 0); door.add(m); } // hinges
+      const latch = new THREE.Mesh(GEOM.box, mat(0x9aa0a6)); latch.scale.set(0.12, 0.05, 0.1); latch.position.set(W - 0.02, bot + 1.05, 0); door.add(latch);
+      scene.add(door);
+      const [ex, ey] = b.P(mu - 0.8 + Math.cos(th) * W, mv + 0.1 + Math.sin(th) * W);
+      const nx = -(ey - hinge[1]) / W * 0.06, ny = (ex - hinge[0]) / W * 0.06;
+      colliders.addPoly([[hinge[0] - nx, -(hinge[1] - ny)], [ex - nx, -(ey - ny)], [ex + nx, -(ey + ny)], [hinge[0] + nx, -(hinge[1] + ny)]], 'chainlink', gg + bot + DH);
+    }
     // Light poles in the fence line, three down each long side (the campus map draws them)
     {
       const { fu, fv } = b.fence;
@@ -221,14 +257,16 @@ export function buildCourts(world, boxes) {
 
 const OPPONENTS = ['Pastor Dave', 'Coach Ramirez', 'Dr. Ellison (Old Testament)', 'RA Brooke', 'Grandma Ruth from church'];
 const WIN = 7;
+const BOUNCE_AT = 0.72; // how far along a shot it comes down
 const START_SPEED = 6.5, SPEEDUP = 1.07, MAX_SPEED = 24; // m/s, and how much faster each return gets
 const REACH = 0.8; // how far from your middle the paddle still gets the ball (m)
 const ME_SPEED = 7.5, OP_SPEED = 5.2;
 
 // Pickleball played like Pong, on one court: you on the near baseline (u < 0), a campus
 // regular on the far one. Slide side to side with A/D or the stick; the ball comes off your
-// paddle at an angle that depends on where it hits, bounces off the sidelines, and gets a
-// little faster with every return. Space serves (and, pressed just before contact, smashes).
+// paddle at an angle that depends on where it hits and gets a little faster with every
+// return. Nothing holds it in: it bounces once on the other side, and if that's outside the
+// sidelines it's out and the point goes the other way. Space serves (and, pressed just before contact, smashes).
 // First to 7, win by 2.
 export class Pickleball {
   constructor(game, court) {
@@ -394,10 +432,15 @@ export class Pickleball {
     const h = dt / steps;
     for (let k = 0; k < steps && this.ball; k++) {
       b.u += b.vu * h; b.v += b.vv * h;
-      // Sidelines are the walls
-      const wall = PB.hw - 0.05;
-      if (b.v > wall && b.vv > 0) { b.v = 2 * wall - b.v; b.vv = -b.vv; this.game.audio.tone(700, 0.04, 'square', 0.05); }
-      if (b.v < -wall && b.vv < 0) { b.v = -2 * wall - b.v; b.vv = -b.vv; this.game.audio.tone(700, 0.04, 'square', 0.05); }
+      // It comes down once on the receiver's side: wide of the sidelines is out
+      if (!b.bounced && Math.abs(b.u - b.u0) >= BOUNCE_AT * this.flight()) {
+        b.bounced = true;
+        this.game.audio.tone(900, 0.04, 'square', 0.05);
+        if (Math.abs(b.v) > PB.hw + 0.03) {
+          if (b.hitter === 0) this.point(1, 'your shot landed out'); else this.point(0, `${this.op.name}'s shot landed out`);
+          return;
+        }
+      }
       // Your paddle
       if (b.vu < 0 && b.u <= -this.lineU + 0.25 && b.u > -this.lineU - 0.6) {
         const off = b.v - this.me.v;
@@ -411,21 +454,21 @@ export class Pickleball {
       if (b.u < -this.lineU - 1.4) { this.point(1, this.rallyN > 6 ? `it got past you at ${Math.round(b.speed * 2.237)} mph` : 'it got past you'); return; }
       if (b.u > this.lineU + 1.4) { this.point(0, this.rallyN > 6 ? `${Math.round(b.speed * 2.237)} mph, too fast for them` : 'it got past them'); return; }
     }
-    // Opponent: run to where the ball will cross their line (bouncing off the sidelines),
-    // missing by a bit more the faster it comes; drift back to the middle otherwise
+    // Opponent: run to where the ball will cross their line, missing by a bit more the faster
+    // it comes (and not chasing one that's going out); drift back to the middle otherwise
     if (b.vu > 0) {
       const t = (this.lineU - b.u) / b.vu;
-      let v = b.v + b.vv * t;
-      const wall = PB.hw - 0.05, span = 4 * wall;
-      const m = (((v + wall) % span) + span) % span; // unfold the sideline bounces
-      v = (m > 2 * wall ? span - m : m) - wall;
-      this.slide(this.op, v + this.op.aim, OP_SPEED, dt);
+      const v = b.v + b.vv * t, landV = b.v + b.vv * ((b.u0 + BOUNCE_AT * this.flight() - b.u) / b.vu);
+      if (b.bounced || Math.abs(landV) <= PB.hw) this.slide(this.op, v + this.op.aim, OP_SPEED, dt);
+      else this.slide(this.op, 0, OP_SPEED * 0.6, dt);
     } else this.slide(this.op, b.v * 0.3, OP_SPEED * 0.6, dt);
-    // Cosmetic height: one bounce on the receiver's side, over the net
-    const f = clamp(Math.abs(b.u - b.u0) / (2 * this.lineU - 0.5), 0, 1);
-    if (f < 0.72) { const s = f / 0.72; b.h = 0.9 * (1 - s) + 0.05 * s + 1.0 * 4 * s * (1 - s); } else b.h = 0.05 + 0.85 * Math.sin(((f - 0.72) / 0.28) * Math.PI / 2);
-    if (f >= 0.72 && !b.bounced) { b.bounced = true; this.game.audio.tone(900, 0.04, 'square', 0.05); }
+    // Height: over the net, one bounce on the receiver's side, up to the paddle
+    const f = clamp(Math.abs(b.u - b.u0) / this.flight(), 0, 1.3);
+    if (f < BOUNCE_AT) { const s = f / BOUNCE_AT; b.h = 0.9 * (1 - s) + 0.05 * s + 1.0 * 4 * s * (1 - s); } else b.h = 0.05 + 0.85 * Math.sin(Math.min(1, (f - BOUNCE_AT) / (1 - BOUNCE_AT)) * Math.PI / 2);
   }
+
+  // How far a shot travels from paddle to paddle
+  flight() { return 2 * this.lineU - 0.5; }
 
   // Paddle `who` returns the ball; `off` is where on the paddle it hit (-REACH..REACH)
   returnBall(who, off) {
@@ -433,9 +476,14 @@ export class Pickleball {
     let speed = Math.min(MAX_SPEED, b.speed * SPEEDUP);
     let smash = false;
     if (who === 0 && this.me.smash > 0) { speed = Math.min(MAX_SPEED, speed * 1.18); smash = true; }
-    // Off the edge of the paddle sends it out at a steep angle; moving adds a bit of spin
-    let ang = (off / REACH) * 0.9 + clamp(p.vel * 0.03, -0.25, 0.25);
-    ang = clamp(ang, -1.05, 1.05);
+    // Where it hits the paddle aims it (the edge sends it sharply across, maybe wide); moving
+    // adds a bit of spin. The opponent places it away from you, less exactly the faster it is.
+    let ang = (off / REACH) * 0.4 + clamp(p.vel * 0.02, -0.12, 0.12);
+    if (who === 1) {
+      const lim = PB.hw - 0.4, target = clamp(-this.me.v * 0.6 + (Math.random() - 0.5) * 2.5, -lim, lim);
+      ang = Math.atan2(target - b.v, BOUNCE_AT * this.flight()) + (Math.random() - 0.5) * 2 * (0.06 + Math.max(0, speed - 10) * 0.015);
+    }
+    ang = clamp(ang, -0.8, 0.8);
     p.swing = 0.3;
     this.rallyN++;
     this.send(who, b.v, speed, ang);

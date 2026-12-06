@@ -75,7 +75,11 @@ export class World {
     this.walkways = walks.walks;
     this.plazas = walks.pads;
     this.plazas.push(this.stairs.plaza);
-    this.extraWalks = [this.stairs.walk];
+    this.extraWalks = [this.stairs.walk, this.stairs.terrace];
+    { // a short walk out from the pickleball gate to the path
+      const cb = this.courts.block;
+      if (cb && cb.fence) { const [mu, mv] = cb.fence.gateUV; this.extraWalks.push([cb.P(mu - 0.9, mv - 0.2), cb.P(mu + 0.9, mv - 0.2), cb.P(mu + 1.3, mv + 5), cb.P(mu - 1.3, mv + 5)]); }
+    }
     this.extraLots = [this.stairs.asphalt, this.stairs.apron]; // paving the map doesn't have, and painted lines
     this.extraPaint = this.stairs.paint;
     this.keepClear = [...this.stairs.keepClear]; // campus polygons where no tree or shrub grows (planting beds, signs)
@@ -941,10 +945,10 @@ export class World {
       inst.setMatrixAt(i, m4);
     });
     this.scene.add(inst);
-    this.colliders.addPoly([[b.minX - 50, b.minZ - 50], [b.maxX + 50, b.minZ - 50], [b.maxX + 50, b.minZ - t], [b.minX - 50, b.minZ - t]]);
-    this.colliders.addPoly([[b.minX - 50, b.maxZ + t], [b.maxX + 50, b.maxZ + t], [b.maxX + 50, b.maxZ + 50], [b.minX - 50, b.maxZ + 50]]);
-    this.colliders.addPoly([[b.minX - 50, b.minZ - 50], [b.minX - t, b.minZ - 50], [b.minX - t, b.maxZ + 50], [b.minX - 50, b.maxZ + 50]]);
-    this.colliders.addPoly([[b.maxX + t, b.minZ - 50], [b.maxX + 50, b.minZ - 50], [b.maxX + 50, b.maxZ + 50], [b.maxX + t, b.maxZ + 50]]);
+    this.colliders.addPoly([[b.minX - 50, b.minZ - 50], [b.maxX + 50, b.minZ - 50], [b.maxX + 50, b.minZ - t], [b.minX - 50, b.minZ - t]], 'edge', Infinity);
+    this.colliders.addPoly([[b.minX - 50, b.maxZ + t], [b.maxX + 50, b.maxZ + t], [b.maxX + 50, b.maxZ + 50], [b.minX - 50, b.maxZ + 50]], 'edge', Infinity);
+    this.colliders.addPoly([[b.minX - 50, b.minZ - 50], [b.minX - t, b.minZ - 50], [b.minX - t, b.maxZ + 50], [b.minX - 50, b.maxZ + 50]], 'edge', Infinity);
+    this.colliders.addPoly([[b.maxX + t, b.minZ - 50], [b.maxX + 50, b.minZ - 50], [b.maxX + 50, b.maxZ + 50], [b.maxX + t, b.maxZ + 50]], 'edge', Infinity);
   }
 
   inCampus(x, z) {

@@ -3,6 +3,7 @@
 import { groundY } from './terrain.js';
 
 const CELL = 24;
+const NO_STAND = new Set(['tree', 'pool']);
 
 export class Colliders {
   constructor() {
@@ -84,6 +85,20 @@ export class Colliders {
       }
     }
     return res;
+  }
+
+  // The highest top no higher than maxTop among the colliders under (x, z), within r of
+  // their edge: what you can stand on (-Infinity for none). Trees and pool water don't hold you.
+  supportAt(x, z, maxTop, r = 0.2) {
+    let best = -Infinity;
+    const list = this.nearby(x, z, r + 0.5, this._tmp3 || (this._tmp3 = []));
+    for (const it of list) {
+      if (it.top > maxTop || it.top <= best || NO_STAND.has(it.tag)) continue;
+      const on = it.type === 'circle' ? Math.hypot(x - it.x, z - it.z) < it.r + r
+        : pointInPoly(x, z, it.pts) || distToPolyEdge(x, z, it.pts).d < r;
+      if (on) best = it.top;
+    }
+    return best;
   }
 
   // True if a segment from a to b crosses any collider (coarse, for line of sight / projectiles)

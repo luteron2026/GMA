@@ -900,7 +900,7 @@ function buildPool(world, pl, boxes) {
       boxes.add(fence, x0 + (x1 - x0) * t, top + 0.75, -(y0 + (y1 - y0) * t), 0.035, 1.3, 0.035, a);
     }
     const px = -(y1 - y0) / L * 0.12, py = (x1 - x0) / L * 0.12;
-    colliders.addPoly([[x0 - px, -(y0 - py)], [x1 - px, -(y1 - py)], [x1 + px, -(y1 + py)], [x0 + px, -(y0 + py)]], 'fence');
+    colliders.addPoly([[x0 - px, -(y0 - py)], [x1 - px, -(y1 - py)], [x1 + px, -(y1 + py)], [x0 + px, -(y0 + py)]], 'fence', top + 1.4);
   };
   const f = 0.2;
   const gate = pl.gate || [u1, 0];
