@@ -15,6 +15,7 @@ const KEYMAP = {
   Escape: 'pause', KeyP: 'pause',
   KeyM: 'mute',
   KeyC: 'camera',
+  KeyB: 'lookback',
   KeyT: 'chat', Slash: 'chat',
 };
 const actionsOf = (v) => (Array.isArray(v) ? v : [v]);
@@ -44,10 +45,32 @@ export class Input {
     addEventListener('blur', () => { this.down.clear(); this.touchButtons.clear(); });
   }
 
+  // Drag on the game (a finger anywhere off the stick and buttons, or the mouse) to look
+  // around; a mouse click that doesn't drag throws, as before
   bindCanvas(canvas) {
-    canvas.addEventListener('mousedown', (e) => {
-      if (e.button === 0 && !this.isTouch) { this.pressed.add('throw'); this.pressed.add('bible'); }
+    this.look = { dx: 0, dy: 0, dragging: false };
+    let pid = null, lx = 0, ly = 0, moved = 0, btn = 0;
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('pointerdown', (e) => {
+      if (pid !== null) return;
+      pid = e.pointerId; lx = e.clientX; ly = e.clientY; moved = 0; btn = e.button;
+      try { canvas.setPointerCapture(pid); } catch {}
+      this.look.dragging = true;
     });
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== pid) return;
+      const dx = e.clientX - lx, dy = e.clientY - ly;
+      lx = e.clientX; ly = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+      this.look.dx += dx; this.look.dy += dy;
+    });
+    const end = (e) => {
+      if (e.pointerId !== pid) return;
+      pid = null;
+      this.look.dragging = false;
+      if (e.type === 'pointerup' && e.pointerType === 'mouse' && btn === 0 && moved < 6) { this.pressed.add('throw'); this.pressed.add('bible'); }
+    };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
   }
 
   bindTouch(root) {
@@ -119,5 +142,8 @@ export class Input {
   // Let go of everything (e.g. when the chat box takes the keyboard)
   releaseAll() { this.down.clear(); this.pressed.clear(); }
 
-  endFrame() { this.pressed.clear(); }
+  endFrame() {
+    this.pressed.clear();
+    if (this.look) this.look.dx = this.look.dy = 0; // (only the follow camera uses it)
+  }
 }

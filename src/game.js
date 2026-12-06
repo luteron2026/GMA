@@ -84,6 +84,9 @@ export class Game {
     this.state = 'title';
     this.shakeAmt = 0;
     this.camFar = false;
+    // Free look: how far the camera is swung around the player (radians, + to their left) and
+    // tilted up from its usual angle; it drifts back behind them once they get moving
+    this.camYaw = 0; this.camPitch = 0; this.lookIdle = 9; this.camAng = null;
     this.spawnCd = 0;
     this.needCd = 2;
     this.ride = null;
@@ -927,7 +930,7 @@ export class Game {
     this.hud.setPrompt(it ? it.text : null);
     if (it && inp.wasPressed('action')) it.fn();
     else if (!it && inp.wasPressed('action') && p.vehicle) this.toast('Slow down to get out!');
-    if (inp.wasPressed('camera')) this.camFar = !this.camFar;
+    if (inp.wasPressed('camera')) { this.camFar = !this.camFar; this.camYaw = this.camPitch = 0; }
 
     p.update(dt);
     for (const v of this.vehicles) v.update(dt);
@@ -1016,13 +1019,30 @@ export class Game {
     const two = v && v.spec.rider; // bikes and scooters: in close, like on foot
     const dist = (v ? (two ? 5.5 + speed * 0.12 : 9 + speed * 0.18 + v.spec.length * 0.4) : 6.5) * far;
     const height = (v ? (two ? 3 : 4.2) + speed * 0.05 : 3.2) * far;
-    const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
-    const tx = p.x - fx * dist, tz = p.z - fz * dist;
+    // Drag to swing the camera around and tilt it; hold B to look behind
+    const look = this.input.look, back = this.input.isDown('lookback');
+    if (look && (look.dx || look.dy)) {
+      this.camYaw -= look.dx * 0.006;
+      this.camPitch = clamp(this.camPitch + look.dy * 0.004, -0.3, 0.95);
+      this.lookIdle = 0;
+    } else if (!(look && look.dragging)) this.lookIdle += dt;
+    this.camYaw = Math.atan2(Math.sin(this.camYaw), Math.cos(this.camYaw));
+    if (this.lookIdle > 1 && speed > 1) { // moving again: ease back behind
+      const e = Math.exp(-dt * 1.8);
+      this.camYaw *= e; this.camPitch *= e;
+    }
+    // The camera swings around the player (never through them) toward where it should be
+    const want = p.heading + (back ? Math.PI : this.camYaw);
+    if (this.camAng == null) this.camAng = want;
+    const turnK = 1 - Math.exp(-dt * (back || (look && look.dragging) ? 14 : v ? 4 : 6));
+    this.camAng += Math.atan2(Math.sin(want - this.camAng), Math.cos(want - this.camAng)) * turnK;
+    const el = clamp(Math.atan2(height, dist) + this.camPitch, 0.04, 1.35), R = Math.hypot(dist, height);
+    const fx = Math.sin(this.camAng), fz = Math.cos(this.camAng);
     const k = 1 - Math.exp(-dt * (v ? 4 : 6));
-    this.camPos.x = lerp(this.camPos.x, tx, k);
-    this.camPos.z = lerp(this.camPos.z, tz, k);
+    this.camPos.x = p.x - fx * R * Math.cos(el);
+    this.camPos.z = p.z - fz * R * Math.cos(el);
     const py = v ? v.mesh.position.y : p.floorY ?? groundY(p.x, p.z); // up with you onto whatever you stand on
-    this.camPos.y = lerp(this.camPos.y, py + height, k);
+    this.camPos.y = lerp(this.camPos.y, py + R * Math.sin(el), k);
     // Keep the camera out of buildings
     // (only things taller than the camera: up in the chopper it isn't shoved around by roofs)
     const r = this.world.colliders.resolve(this.camPos.x, this.camPos.z, 0.6, this.camPos.y);

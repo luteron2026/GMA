@@ -54,7 +54,8 @@ How it connects: there's no game server. The players' browsers talk straight to 
 | Talk, help, talk to a professor, borrow a bike or car, get off, shove past a dizzy officer, kick stunned imps, repent | `E` | ✋ |
 | Go into a building (blue ring at the door) · come back out | `E` | ✋ |
 | Sprint · handbrake | `Shift` | ⚡ |
-| Camera distance | `C` | 🎥 |
+| Camera distance (and back behind you) | `C` | 🎥 |
+| Look around (the camera eases back behind you once you're moving) | drag the mouse · hold `B` to look behind | drag a finger anywhere off the controls |
 | Chopper: climb · descend | `Space` · `Shift` (W/S fly, A/D turn) | 📖 · ⚡ |
 | Forklift: raise/lower forks · Tank: fire | `Space` | 📖 |
 | Pickleball: slide · serve/smash · quit | `A` `D` · `Space` (tap it right before the ball reaches you to smash) · `E` | stick · 📖 · ✋ |
