@@ -5,7 +5,8 @@
 //   three square stacked-stone bollards where the striped crossing from Placerita meets it
 // - the stairs climb southwest up the slope: a wide curved fan of two steps, a landing, two
 //   more curved steps and a landing, a straight flight of seven to a long landing, then five
-//   more to the walk on top
+//   more; then they turn south-southwest up a walled corridor (two short flights) to a landing,
+//   and west up two more flights to the terrace in front of Hotchkiss Hall
 // - stacked-stone walls with pale caps along both sides, stepping up with the stairs (the one
 //   on the north holds back the hill, ivy and pines above it); a stone pier at the bottom of
 //   each, with a black post lantern and a navy banner (the crest on one, "100" on the other)
@@ -14,6 +15,8 @@
 //   and shrubs between the north pier and the drive
 // - along the walk: a stone pier with a lantern and banner, a domed black trash can and the
 //   campus directory on its stone post
+// - Placerita's crossing to the lot runs over asphalt the whole way: the grass strip between
+//   the road and the drive ends at the tree west of it
 import * as THREE from 'three';
 import { heightAtCampus, addSurface, capGround } from './terrain.js';
 import { mat, GEOM } from './models.js';
@@ -40,8 +43,8 @@ const lerp = (pts, s) => {
   for (let i = 1; i < pts.length; i++) if (s <= pts[i][0]) { const [s0, w0] = pts[i - 1], [s1, w1] = pts[i]; return w0 + ((w1 - w0) * (s - s0)) / (s1 - s0); }
   return pts[pts.length - 1][1];
 };
-const NORTH = [[-0.75, -0.4], [2.0, 1.0], [TOP, 3.4]];
-const SOUTH = [[-0.6, 10.4], [C0, 6.2], [TOP, 4.36]];
+const NORTH = [[-0.75, -0.4], [2.0, 1.0], [TOP, 2.8]];
+const SOUTH = [[-0.6, 10.4], [C0, 6.2], [9.4, 4.3], [12.7, 4.95], [TOP, 6.0]];
 const wN = (s) => lerp(NORTH, s), wS = (s) => lerp(SOUTH, s);
 
 // Height of the stairs above the plaza at (s, w)
@@ -72,8 +75,93 @@ function outline() {
   return pts;
 }
 
+
+// ---- the upper stairs ----
+// Past the top of those flights the LiDAR's low returns trace two more walled runs: a
+// corridor about 3.3 m wide south-southwest to a landing 4.6 m above the plaza, then one west
+// up two flights to the terrace in front of Hotchkiss Hall. Wall center lines (campus m): the
+// east one carries on as the south wall of the west run, the west one as its north wall.
+const WALL_E = [P(TOP, 6.25), [-62.4, -56], [-63.2, -58], [-63.6, -60], [-64.1, -62], [-64.5, -64], [-64.9, -66], [-65.4, -67.4], [-66.7, -67.1], [-72.4, -66.1], [-76.6, -65.2], [-80.5, -64.4]];
+const WALL_W = [P(TOP, 2.5), [-65.0, -54.5], [-65.7, -56], [-66.4, -58], [-66.8, -60], [-67.4, -62], [-68.9, -63.0], [-74.3, -62.0], [-75.5, -61.2], [-79.0, -60.0], [-80.5, -59.5]];
+// Each run: an axis from a to b (t along it, its +n side toward WALL_E), and knots
+// [t, height above the plaza, steps up to it from the knot before (0: level)]
+const RUNS = [
+  { a: [-62.9, -53.7], b: [-67.2, -66.5], fallback: 1.75, knots: [[-0.8, LD], [1.2, LD], [2.8, 3.71, 4], [5.0, 3.71], [7.4, 4.62, 6]] },
+  { a: [-67.3, -65.0], b: [-80.5, -62.0], fallback: 2.0, knots: [[-1.2, 4.62], [0.8, 4.62], [4.6, 6.3, 10], [5.6, 6.3], [9.9, 8.5, 12]] },
+];
+for (const r of RUNS) {
+  r.L = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
+  r.u = [(r.b[0] - r.a[0]) / r.L, (r.b[1] - r.a[1]) / r.L];
+  r.n = [-r.u[1], r.u[0]];
+  r.t0 = r.knots[0][0];
+}
+// Height of a run above the plaza at t: level, or the step you're on
+function runRel(r, t) {
+  const k = r.knots;
+  if (t <= k[0][0]) return k[0][1];
+  for (let i = 1; i < k.length; i++) {
+    const [ta, ha] = k[i - 1], [tb, hb, n] = k[i];
+    if (t > tb) continue;
+    if (!n) return hb;
+    return ha + (Math.min(n, Math.floor(((t - ta) / (tb - ta)) * n) + 1) * (hb - ha)) / n;
+  }
+  return k[k.length - 1][1];
+}
+// The same, smoothed nosing to nosing (handrails)
+function runRail(r, t) { return lerp(r.knots.map(([tk, h]) => [tk, h]), t); }
+// How far the walls are from the axis at t on each side (rays out to their center lines)
+function rayToWall(o, d, wall) {
+  let best = Infinity;
+  for (let i = 0; i < wall.length - 1; i++) {
+    const [px, py] = wall[i], ex = wall[i + 1][0] - px, ey = wall[i + 1][1] - py;
+    const den = d[0] * ey - d[1] * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const qx = px - o[0], qy = py - o[1];
+    const tr = (qx * ey - qy * ex) / den, sg = (qx * d[1] - qy * d[0]) / den;
+    if (tr > 0 && sg >= 0 && sg <= 1) best = Math.min(best, tr);
+  }
+  return best;
+}
+const DT = 0.25;
+for (const r of RUNS) {
+  r.left = []; r.right = [];
+  for (let t = r.t0; t <= r.L + 1e-6; t += DT) {
+    const o = [r.a[0] + r.u[0] * t, r.a[1] + r.u[1] * t];
+    const R = rayToWall(o, r.n, WALL_E), Lw = rayToWall(o, [-r.n[0], -r.n[1]], WALL_W);
+    r.right.push(R < 2.6 ? R : r.fallback);
+    r.left.push(Lw < 2.6 ? Lw : r.fallback);
+  }
+}
+const sideAt = (arr, r, t) => arr[Math.max(0, Math.min(arr.length - 1, Math.round((t - r.t0) / DT)))];
+const runFrame = (r, x, y) => { const dx = x - r.a[0], dy = y - r.a[1]; return [dx * r.u[0] + dy * r.u[1], dx * r.n[0] + dy * r.n[1]]; };
+const runPt = (r, t, o) => [r.a[0] + r.u[0] * t + r.n[0] * o, r.a[1] + r.u[1] * t + r.n[1] * o];
+// Height above the plaza of the upper stairs at a campus point (null off them); slack widens
+function upperRel(x, y, slack = 0) {
+  let h = null;
+  for (const r of RUNS) {
+    const [t, o] = runFrame(r, x, y);
+    if (t < r.t0 - slack || t > r.L + slack) continue;
+    const tc = Math.max(r.t0, Math.min(r.L, t));
+    if (o < -sideAt(r.left, r, tc) - slack || o > sideAt(r.right, r, tc) + slack) continue;
+    const v = runRel(r, tc);
+    if (h == null || v < h) h = v;
+  }
+  return h;
+}
+// Footprint of each run (keeping trees off)
+const runOutline = (r, m = 0.8) => {
+  const pts = [];
+  for (let t = r.t0; t <= r.L + 1e-6; t += 1) pts.push(runPt(r, t, sideAt(r.right, r, t) + m));
+  for (let t = r.L; t >= r.t0 - 1e-6; t -= 1) pts.push(runPt(r, t, -sideAt(r.left, r, t) - m));
+  return pts;
+};
+
 export function planHotchkissStairs(world) {
   const h0 = heightAtCampus(...P(-3, 4)); // the plaza
+  { // the last flight lands on the terrace in front of Hotchkiss, as high as the ground there
+    const g = RUNS[1], top = Math.max(7.6, Math.min(9.4, heightAtCampus(...g.b) - h0));
+    g.knots[g.knots.length - 1][1] = top;
+  }
   // Carve the 2 m ground down under the stairs and a band past each wall, so it can't poke
   // through the steps (the walls and the ivy bank behind them cover the band)
   const box = outline().concat([P(-1, -3.5), P(TOP + 1, 1), P(TOP + 1, 7.5), P(4, 9.5)]);
@@ -85,13 +173,31 @@ export function planHotchkissStairs(world) {
     if (s < sA(Math.min(w, 10.4)) + 0.3) return null; // the plaza in front
     const lo = wN(s) - 2.6, hi = wS(s) + 2.6;
     if (w < lo || w > hi) return null;
-    orig.set(`${x},${y}`, h);
-    return h0 + rel(Math.max(s, sA(w)), Math.min(Math.max(w, wN(s)), wS(s))) - 0.06;
+    if (!orig.has(`${x},${y}`)) orig.set(`${x},${y}`, h);
+    // the lowest step within a grid cell of the node: the ground between two nodes is a straight
+    // slope, so a node at a higher step would lift it through the steps below
+    const sc = Math.max(s - 2.1, sA(w)), wc = Math.min(Math.max(w, wN(s)), wS(s));
+    return h0 + Math.min(rel(Math.max(s, sA(w)), wc), rel(sc, Math.min(Math.max(w, wN(sc)), wS(sc)))) - 0.06;
+  });
+  // ... and under the upper runs, the same way
+  const ub = RUNS.flatMap((r) => runOutline(r, 3));
+  const uxs = ub.map((p) => p[0]), uys = ub.map((p) => p[1]);
+  capGround(Math.min(...uxs), Math.min(...uys), Math.max(...uxs), Math.max(...uys), (x, y, h) => {
+    let v = upperRel(x, y, 2.6);
+    if (v == null) return null;
+    for (const r of RUNS) { // the lowest step a grid cell back down the run (as above)
+      const [t, o] = runFrame(r, x, y);
+      if (t >= r.t0 - 2.6 && t <= r.L + 2.6 && Math.abs(o) < 5) v = Math.min(v, runRel(r, Math.max(r.t0, t - 2.1)));
+    }
+    if (!orig.has(`${x},${y}`)) orig.set(`${x},${y}`, h);
+    return h0 + v - 0.06;
   });
   // Walking on them
-  addSurface(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), (x, y) => {
+  addSurface(Math.min(...xs, ...uxs), Math.min(...ys, ...uys), Math.max(...xs, ...uxs), Math.max(...ys, ...uys), (x, y) => {
     const [s, w] = toSW(x, y);
-    return inside(s, w) ? h0 + rel(s, w) : null;
+    if (inside(s, w)) return h0 + rel(s, w);
+    const v = upperRel(x, y);
+    return v == null ? null : h0 + v;
   });
 
   // The plaza: from the bollards and the lot's curb to the hedge and the foot of the stairs
@@ -105,9 +211,13 @@ export function planHotchkissStairs(world) {
     // its north edge tucks under the lot
     walk: [[-38.5, -39.6], [13.1, -49.2], [13.1, -55], [8, -54], [4, -53], [0, -52.5], [-4.5, -51], [-12, -50], [-20, -48], [-28, -46.8], [-38.5, -47.3]],
     // Asphalt from the drive by the guard shack down to the bollards
-    asphalt: [[-62, -25.6], [-49.4, -28.9], [-50.9, -37.75], [-57.2, -37.2], [-60.5, -34.5], [-62.5, -30]],
-    keepClear: [outline(), [[-60.2, -35.8], [-56.6, -36.4], [-56.8, -39.3], [-58.4, -40.6], [-60.8, -38.5]]],
+    asphalt: [[-62, -25.6], [-48.0, -28.6], [-49.6, -37.9], [-57.2, -37.2], [-60.5, -34.5], [-62.5, -30]],
+    // Asphalt between Placerita and the drive east of the grass strip's tip (by the tree), so
+    // the crossing runs over pavement from curb to curb, as in the aerial photo
+    apron: [[-57.3, -14.2], [-48.0, -16.4], [-50.9, -24.2], [-56.7, -21.0]],
+    keepClear: [outline(), ...RUNS.map((r) => runOutline(r)), [[-60.2, -35.8], [-56.6, -36.4], [-56.8, -39.3], [-58.4, -40.6], [-60.8, -38.5]]],
   };
+  world.stairs.keepClear.push(world.stairs.apron);
   // The striped crossing from Placerita's north curb to the bollards: two side lines and
   // bars across, 6 m wide
   const b0 = [-53.6, -37.3], b1 = [-51.5, -4.0];
@@ -363,6 +473,128 @@ export function buildHotchkissStairs(world, boxes) {
   rail(() => 3.0, sA(3.0) + 0.15, C0 + 0.3);
   rail(() => 6.4, sA(6.4) + 0.15, sB(6.4) + 1.0);
   rail((s) => (wN(s) + wS(s)) / 2, C0 - 0.3, TOP - 0.2);
+
+  // ---- the upper runs: steps cut to the walls, then the walls, banks, rails and lanterns ----
+  {
+    const pos = [];
+    const quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    // A slab between t0 and t1 at top, cut to the walls, with its front (riser) and sides
+    const slab = (r, t0, t1, top) => {
+      const lo = top - 1.3;
+      const c = (t, side) => { const o = side > 0 ? sideAt(r.right, r, t) + 0.1 : -sideAt(r.left, r, t) - 0.1; const [x, y] = runPt(r, t, o); return [x, y]; };
+      const a0 = c(t0, -1), b0 = c(t0, 1), a1 = c(t1, -1), b1 = c(t1, 1);
+      const v = ([x, y], h) => [x, h, -y];
+      quad(v(a0, top), v(b0, top), v(b1, top), v(a1, top)); // the tread
+      quad(v(a0, lo), v(b0, lo), v(b0, top), v(a0, top)); // the riser
+      quad(v(b1, lo), v(a1, lo), v(a1, top), v(b1, top));
+      quad(v(b0, lo), v(b1, lo), v(b1, top), v(b0, top));
+      quad(v(a1, lo), v(a0, lo), v(a0, top), v(a1, top));
+    };
+    for (const r of RUNS) {
+      const k = r.knots;
+      for (let i = 1; i < k.length; i++) {
+        const [ta, ha] = k[i - 1], [tb, hb, n] = k[i];
+        if (!n) { slab(r, ta, tb, h0 + hb); continue; }
+        for (let j = 0; j < n; j++) slab(r, ta + ((tb - ta) * j) / n, ta + ((tb - ta) * (j + 1)) / n, h0 + ha + ((hb - ha) * (j + 1)) / n);
+      }
+      const [tl, hl] = k[k.length - 1];
+      if (r.L > tl) slab(r, tl, r.L, h0 + hl);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: CONC, side: THREE.DoubleSide }));
+    m.receiveShadow = true; m.castShadow = shadows;
+    scene.add(m);
+
+    // Walls along both center lines: stepping pieces about 1.2 m long, 0.95 m above the steps
+    // beside them, with caps; the ivy bank behind, out to the hill as the LiDAR had it
+    const ivyPos = [];
+    const orig = (x, y) => {
+      let best = null;
+      for (const [k, h] of st.orig) { const [nx, ny] = k.split(',').map(Number); const d = Math.hypot(nx - x, ny - y); if (d < 2.9 && (!best || d < best.d)) best = { d, h }; }
+      return best ? best.h : heightAtCampus(x, y);
+    };
+    const T = 0.45;
+    const upperWall = (line) => {
+      const pts = [line[0]];
+      for (let i = 1; i < line.length; i++) {
+        const [px, py] = line[i - 1], [qx, qy] = line[i], L = Math.hypot(qx - px, qy - py), n = Math.max(1, Math.ceil(L / 1.2));
+        for (let j = 1; j <= n; j++) pts.push([px + ((qx - px) * j) / n, py + ((qy - py) * j) / n]);
+      }
+      let prevRow = null;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p = pts[i], q = pts[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (L < 0.05) continue;
+        const ex = (q[0] - p[0]) / L, ey = (q[1] - p[1]) / L;
+        // which side the steps are on
+        const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+        let into = null, lvl = null;
+        for (const sg of [1, -1]) {
+          const ix = mid[0] - ey * sg * 0.7, iy = mid[1] + ex * sg * 0.7;
+          let v = upperRel(ix, iy);
+          if (v == null) { const [ss, ww] = toSW(ix, iy); if (inside(ss, ww)) v = rel(ss, ww); }
+          if (v != null) {
+            const a = upperRel(p[0] - ey * sg * 0.7, p[1] + ex * sg * 0.7, 0.3), b = upperRel(q[0] - ey * sg * 0.7, q[1] + ex * sg * 0.7, 0.3);
+            const hv = Math.max(v, a ?? v, b ?? v);
+            if (lvl == null || hv > lvl) { lvl = hv; into = sg; }
+          }
+        }
+        if (into == null) { prevRow = null; continue; }
+        const top = h0 + lvl + 0.95;
+        const ox = ey * into, oy = -ex * into; // outward (away from the steps)
+        const gOut = Math.min(heightAtCampus(mid[0] + ox * 0.5, mid[1] + oy * 0.5), h0 + lvl);
+        stoneBetween(p, q, gOut - 0.4, top, T);
+        between(CAP, p, q, top, top + 0.09, T + 0.1);
+        const h = T / 2;
+        wallPoly([[p[0] - ox * h, p[1] - oy * h], [q[0] - ox * h, q[1] - oy * h], [q[0] + ox * h, q[1] + oy * h], [p[0] + ox * h, p[1] + oy * h]], 'wall', top + 0.1);
+        // ivy bank: rows out from the wall's back at p and q
+        const row = (c) => [T / 2, T / 2 + 0.9, T / 2 + 1.9, T / 2 + 3.0].map((d, j) => {
+          const x = c[0] + ox * d, y = c[1] + oy * d;
+          const hh = j === 0 ? Math.min(top - 0.02, orig(x, y)) : orig(x, y);
+          return [x, Math.max(hh, heightAtCampus(x, y)) + 0.03, -y];
+        });
+        const ra = prevRow || row(p), rb = row(q);
+        for (let j = 0; j < 3; j++) ivyPos.push(...ra[j], ...ra[j + 1], ...rb[j + 1], ...ra[j], ...rb[j + 1], ...rb[j]);
+        prevRow = rb;
+      }
+    };
+    upperWall(WALL_E);
+    upperWall(WALL_W);
+    const ig = new THREE.BufferGeometry();
+    ig.setAttribute('position', new THREE.Float32BufferAttribute(ivyPos, 3));
+    ig.computeVertexNormals();
+    const im = new THREE.Mesh(ig, new THREE.MeshLambertMaterial({ color: 0x3f5f2e, side: THREE.DoubleSide }));
+    im.receiveShadow = true;
+    scene.add(im);
+
+    // Handrails up the middle of every flight, and lanterns on the walls at the landings
+    const runRailLine = (r, t0, t1) => {
+      let prev = null, lastPost = -9;
+      for (let t = t0; t <= t1 + 1e-6; t += 0.5) {
+        const [x, y] = runPt(r, t, 0), hy = h0 + runRail(r, t) + 0.9;
+        if (prev) {
+          const L = Math.hypot(x - prev.p[0], y - prev.p[1]);
+          boxes.add(BLACK, (x + prev.p[0]) / 2, (hy + prev.h) / 2, -(y + prev.p[1]) / 2, Math.hypot(L, hy - prev.h), 0.05, 0.05, Math.atan2(y - prev.p[1], x - prev.p[0]), Math.atan2(hy - prev.h, L));
+        }
+        if (t - lastPost >= 1.45 || t + 0.5 > t1 + 1e-6) {
+          const fy = h0 + runRel(r, t);
+          boxes.add(BLACK, x, (fy + hy) / 2, -y, 0.05, hy - fy, 0.05, Math.atan2(r.u[1], r.u[0]));
+          lastPost = t;
+        }
+        prev = { p: [x, y], h: hy };
+      }
+    };
+    for (const r of RUNS) {
+      const k = r.knots;
+      for (let i = 1; i < k.length; i++) if (k[i][2]) runRailLine(r, k[i - 1][0] - 0.4, k[i][0] + 0.4);
+    }
+    const wallLantern = (x, y) => {
+      const v = upperRel(x, y, 1.2);
+      if (v != null) lantern(x, y, h0 + v + 0.95 + 0.09);
+    };
+    for (const [x, y] of [[-64.9, -66.0], [-63.6, -60.0], [-68.9, -63.0], [-74.3, -62.0], [-76.6, -65.2], [-80.3, -59.6], [-80.3, -64.4]]) wallLantern(x, y);
+  }
 
   // ---- bollards where the crossing meets the plaza ----
   for (const [x, y] of [[-55.35, -37.39], [-53.6, -37.5], [-51.85, -37.61]]) {
