@@ -1021,7 +1021,7 @@ export class Game {
     const k = 1 - Math.exp(-dt * (v ? 4 : 6));
     this.camPos.x = lerp(this.camPos.x, tx, k);
     this.camPos.z = lerp(this.camPos.z, tz, k);
-    const py = v ? v.mesh.position.y : groundY(p.x, p.z);
+    const py = v ? v.mesh.position.y : p.floorY ?? groundY(p.x, p.z); // up with you onto whatever you stand on
     this.camPos.y = lerp(this.camPos.y, py + height, k);
     // Keep the camera out of buildings
     // (only things taller than the camera: up in the chopper it isn't shoved around by roofs)

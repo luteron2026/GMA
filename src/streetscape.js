@@ -444,6 +444,8 @@ export function buildStreetscape(world) {
   // ...and wherever a walk crosses it on its way from the street to a building
   const onWalk = (s) => (world.walkways || []).some((w) => [0, 0.5, 1].some((t) =>
     distToPolyline(s.x0 + (s.x1 - s.x0) * t, s.y0 + (s.y1 - s.y0) * t, w.pts) < w.width / 2 + 0.4));
+  // How tall each kind stands (its posts), for jumping onto and over it
+  const FENCE_H = { blockRail: 1.9, vinylRanch: 1.2, pipeRail: 1.0, lowWallHedge: 1.2, railWindscreen: 1.1, brickIron: 1.7, splitRail: 1.0, privacy: 1.85 };
   for (const f of plan.fences) {
     for (const s of f.segs) {
       if (byPatio((s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2) || onWalk(s)) continue;
@@ -466,7 +468,7 @@ export function buildStreetscape(world) {
         case 'railWindscreen':
           post(0x8b6a4e, 1.1, 0.15); rails(0x8b6a4e, [0.5, 0.95]);
           run(0x1f2a3a, 2.5, 1.25, 0.05, 1.6); run(0xe7b416, 0.08, 2.5, 0.09, 1.6); post(0x6a6e72, 2.5, 0.08, 1.6);
-          colliders.addPoly([[s.x0 + s.nx * 1.4, -(s.y0 + s.ny * 1.4)], [s.x1 + s.nx * 1.4, -(s.y1 + s.ny * 1.4)], [s.x1 + s.nx * 1.8, -(s.y1 + s.ny * 1.8)], [s.x0 + s.nx * 1.8, -(s.y0 + s.ny * 1.8)]], 'windscreen');
+          colliders.addPoly([[s.x0 + s.nx * 1.4, -(s.y0 + s.ny * 1.4)], [s.x1 + s.nx * 1.4, -(s.y1 + s.ny * 1.4)], [s.x1 + s.nx * 1.8, -(s.y1 + s.ny * 1.8)], [s.x0 + s.nx * 1.8, -(s.y0 + s.ny * 1.8)]], 'windscreen', Math.max(g0, g1) + 2.6);
           break;
         case 'brickIron':
           post(0xa5553a, 1.6, 0.6); boxes.add(0x7d3f2a, s.x0, g0 + 1.62, -s.y0, 0.72, 0.12, 0.72, a);
@@ -478,7 +480,7 @@ export function buildStreetscape(world) {
         case 'privacy':
           post(0xbfb098, 1.85, 0.12); run(0xcfc0a8, 1.8, 0.9, 0.06); break;
       }
-      colliders.addPoly([[s.x0 - s.nx * 0.2, -(s.y0 - s.ny * 0.2)], [s.x1 - s.nx * 0.2, -(s.y1 - s.ny * 0.2)], [s.x1 + s.nx * 0.2, -(s.y1 + s.ny * 0.2)], [s.x0 + s.nx * 0.2, -(s.y0 + s.ny * 0.2)]], 'fence');
+      colliders.addPoly([[s.x0 - s.nx * 0.2, -(s.y0 - s.ny * 0.2)], [s.x1 - s.nx * 0.2, -(s.y1 - s.ny * 0.2)], [s.x1 + s.nx * 0.2, -(s.y1 + s.ny * 0.2)], [s.x0 + s.nx * 0.2, -(s.y0 + s.ny * 0.2)]], 'fence', Math.max(g0, g1) + (FENCE_H[f.kind] || 1.5));
     }
   }
 
