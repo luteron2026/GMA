@@ -3,6 +3,7 @@ import { loadLook, saveLook } from './wardrobe.js';
 import { clamp, startHop, stepHop } from './physics.js';
 import * as THREE from 'three';
 import { groundY } from './terrain.js';
+import { perks } from './market.js';
 
 // On foot you stand on whatever is under you: the ground, a roof, a wall, a fence, a bench, a car
 const STEP = 0.35; // walk straight up onto anything this much higher (curbs, low steps)
@@ -39,6 +40,7 @@ export class Player {
     this.joy = 100;
     this.vehicle = null;
     this.throwCd = 0;
+    this.boostT = 0; // seconds of Kingdom Fuel left (market.js)
     this.throwAnim = 0;
     this.phase = 0;
     this.hurtCd = 0;
@@ -86,6 +88,10 @@ export class Player {
   update(dt) {
     const g = this.game, inp = g.input;
     this.throwCd = Math.max(0, this.throwCd - dt);
+    if (this.boostT > 0) {
+      this.boostT -= dt;
+      if (this.boostT <= 0) g.toast('🥤 The Kingdom Fuel wore off.');
+    }
     this.throwAnim = Math.max(0, this.throwAnim - dt);
     this.hurtCd = Math.max(0, this.hurtCd - dt);
     this.sinceHurt += dt;
@@ -120,7 +126,8 @@ export class Player {
 
     const sprint = inp.isDown('sprint');
     const fwd = inp.forward, turn = inp.turn;
-    const maxSpeed = sprint ? 8.5 : 5;
+    // Running shoes from the Mustang Market, and a can of Kingdom Fuel, make you faster
+    const maxSpeed = (sprint ? 8.5 : 5) * perks.speed(g.save) * (this.boostT > 0 ? 1.3 : 1);
     // Tank-style turning (works the same with keys and the touch stick)
     this.heading -= turn * 3.2 * dt * (sprint ? 0.85 : 1);
     const target = fwd * (fwd < 0 ? 2.5 : maxSpeed);
@@ -194,7 +201,7 @@ export class Player {
 
   throwBible() {
     const g = this.game;
-    this.throwCd = 0.32;
+    this.throwCd = perks.throwCd(g.save); // quicker with the Study Bible
     this.throwAnim = 0.2;
     // Gentle auto-aim toward the closest imp in front
     let dir = this.heading;
@@ -234,7 +241,7 @@ export class Player {
     if (this.hurtCd > 0 || this.game.state !== 'play') return;
     this.hurtCd = 0.8;
     this.sinceHurt = 0;
-    this.joy = Math.max(0, this.joy - amount);
+    this.joy = Math.max(0, this.joy - amount * perks.hurt(this.game.save)); // the Breastplate of Righteousness
     this.game.audio.hurt();
     this.game.hud.flashHurt();
     if (msg) this.game.toast(msg);

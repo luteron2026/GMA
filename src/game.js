@@ -18,6 +18,7 @@ import { Interior, INTERIORS } from './interiors.js';
 import { Professor, PROFS } from './profs.js';
 import { SINS, OFFICERS_AT, SPAWN_EVERY } from './sins.js';
 import { Tutorial } from './tutorial.js';
+import { Market } from './market.js';
 
 const BORROW_LINES = [
   'You shared Romans 12:13 ("practice hospitality"). The driver insists you borrow the car.',
@@ -99,6 +100,7 @@ export class Game {
     const sp = this.world.places.spawn;
     this.player = new Player(this, sp[0], sp[1]);
     this.hud = new HUD(this);
+    this.market = new Market(this); // the Mustang Market's shop panel
     this.missions = new Missions(this);
     this.missions.init();
     this.populate();
@@ -472,6 +474,7 @@ export class Game {
     this.player.teleport(sp[0], sp[1], Math.PI);
     this.player.resetOutfit();
     this.player.joy = 100;
+    this.player.boostT = 0;
     this.time = 8 * 3600;
     this.heat = 0;
     this.clearImps(true);
@@ -693,28 +696,36 @@ export class Game {
     if (!p.vehicle && tc && Math.hypot(tc[0] - p.x, tc[1] - p.z) < 4) {
       return { text: '☕ Order a cold brew at <b>Trophy Coffee</b> (5 Chapel Credits)', fn: () => this.buyCoffee() };
     }
+    // The Mustang Market by the spawn point
+    const mk = this.world.places.market;
+    if (!p.vehicle && mk && Math.hypot(mk[0] - p.x, mk[1] - p.z) < 2.4) {
+      return { text: '🛒 Shop at the <b>Mustang Market</b> (spend Chapel Credits)', fn: () => this.market.open() };
+    }
     // The Dixon fireplace
     const fp = this.world.places.dixonFire;
     if (!p.vehicle && fp && Math.hypot(fp[0] - p.x, fp[1] - p.z) < 3.5) {
       return { text: '🔥 Warm up at the <b>Dixon fireplace</b>', fn: () => this.warmUp() };
     }
+    // The games below cover whole fields and courts, so a vehicle parked on one comes first
+    // (walk away from it to play)
+    const nearCar = !p.vehicle && this.nearestVehicle();
     // Pickleball: walk onto the courts at West Campus
     const cb = this.world.courts && this.world.courts.block;
-    if (!p.vehicle && cb && !this.missions.active && pointInPoly(p.x, -p.z, cb.outline)) {
+    if (!p.vehicle && !nearCar && cb && !this.missions.active && pointInPoly(p.x, -p.z, cb.outline)) {
       let best = null, bd = Infinity;
       for (const c of this.world.courts.pickle) { const d = Math.hypot(c.cx - p.x, c.cy + p.z); if (d < bd) { bd = d; best = c; } }
       if (best) return { text: '🏓 Play <b>pickleball</b>', fn: () => this.startSport(new Pickleball(this, best)) };
     }
     // Sand volleyball next to them
     const sb = this.world.courts && this.world.courts.sandBlock;
-    if (!p.vehicle && sb && !this.missions.active && pointInPoly(p.x, -p.z, sb.outline)) {
+    if (!p.vehicle && !nearCar && sb && !this.missions.active && pointInPoly(p.x, -p.z, sb.outline)) {
       let best = null, bd = Infinity;
       for (const c of this.world.courts.volley) { const d = Math.hypot(c.cx - p.x, c.cy + p.z); if (d < bd) { bd = d; best = c; } }
       if (best) return { text: '🏐 Play <b>beach volleyball</b>', fn: () => this.startSport(new Volleyball(this, best)) };
     }
     // Soccer on the intramural field
     const pitch = this.world.pitch;
-    if (!p.vehicle && pitch && !this.missions.active && pointInPoly(p.x, -p.z, pitch.outline)) {
+    if (!p.vehicle && !nearCar && pitch && !this.missions.active && pointInPoly(p.x, -p.z, pitch.outline)) {
       return { text: '⚽ Play <b>soccer</b>', fn: () => this.startSport(new Soccer(this, pitch)) };
     }
     // Offer rides from a vehicle
@@ -733,13 +744,20 @@ export class Game {
     if (prof) return { text: `🎓 Talk to <b>${prof.def.name}</b> (${prof.def.subject})`, fn: () => prof.talk() };
     const rider = this.nearestNPC(3, (n) => n.need && n.need.type === 'ride');
     if (rider) return { text: `"${rider.need.ask}" (get a car first)`, fn: () => this.toast('Find a vehicle, then come back to offer a ride.') };
+    const car = this.nearestVehicle();
+    if (car) return { text: car.driver ? `Borrow the <b>${car.name}</b> (ask nicely)` : `Drive the <b>${car.name}</b>`, fn: () => this.enterVehicle(car) };
+    return null;
+  }
+
+  // The vehicle you're close enough to get into, if any
+  nearestVehicle() {
+    const p = this.player;
     let best = null, bd = 4;
     for (const v of this.vehicles) {
       const d = Math.hypot(v.x - p.x, v.z - p.z) - v.spec.length / 3;
       if (d < bd && Math.abs(v.speed) < 6) { bd = d; best = v; }
     }
-    if (best) return { text: best.driver ? `Borrow the <b>${best.name}</b> (ask nicely)` : `Drive the <b>${best.name}</b>`, fn: () => this.enterVehicle(best) };
-    return null;
+    return best;
   }
 
   nearestNPC(r, pred) {
@@ -888,7 +906,7 @@ export class Game {
       document.getElementById('btn-mute').textContent = m ? '🔇' : '🔊';
     }
     if (inp.wasPressed('pause') && (this.state === 'play' || this.state === 'pause' || this.state === 'sport' || this.state === 'inside')) this.pause(this.state !== 'pause');
-    if (inp.wasPressed('chat') && this.chat && this.net && this.state !== 'title') this.chat.open();
+    if (inp.wasPressed('chat') && this.chat && this.net && this.state !== 'title' && this.state !== 'shop') this.chat.open();
 
     if (this.state === 'play') this.update(dt);
     else if (this.state === 'sport') { this.sport.update(dt); this.updateWorldOnly(dt); this.fadeLabels(); }
