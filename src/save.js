@@ -17,6 +17,7 @@ function fresh() {
     time: 8 * 3600, heat: 0, joy: 100,
     playTime: 0, savedAt: 0,
     sins: 0, tutorialDone: false,
+    owned: [], // upgrades bought at the Mustang Market (market.js)
     // Sharing (referral.js)
     referredBy: null, welcomeClaimed: false, inviterMet: false, refFriends: [], shareDay: null, shares: 0,
   };
@@ -56,6 +57,7 @@ export function loadSave() {
     s.savedAt = num(d.savedAt, 0);
     s.sins = Math.max(0, num(d.sins, 0) | 0);
     s.tutorialDone = !!d.tutorialDone;
+    s.owned = Array.isArray(d.owned) ? [...new Set(d.owned.filter((x) => typeof x === 'string'))].slice(0, 20) : [];
     const code = (v) => (typeof v === 'string' && /^[A-Z0-9]{8}$/.test(v) ? v : null);
     s.referredBy = code(d.referredBy);
     s.welcomeClaimed = !!d.welcomeClaimed;
