@@ -4,7 +4,7 @@ import { Net, cleanName, cleanRoom, escapeHTML } from './net.js';
 import { Chat } from './chat.js';
 import { refLink, rewardShare, shareBonusReady, noteIncoming, claimWelcome, meetPlayer, connect, leaderboard, setLeaderboardName, SHARE_BONUS } from './referral.js';
 import { onlineEnabled } from './online.js';
-import { Wardrobe } from './wardrobe.js';
+import { PlayerMenu } from './playermenu.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,10 +27,12 @@ function boot() {
   }
   $('btn-mute').textContent = game.audio.muted ? '🔇' : '🔊';
 
-  // The dressing room, from the title screen or the pause menu
-  const wardrobe = new Wardrobe(game);
-  $('wd-open').addEventListener('click', () => wardrobe.open($('title')));
-  $('wd-pause').addEventListener('click', () => wardrobe.open($('pause')));
+  // The Player menu (your look, and the shop), from the 👤 button, the I key, the title screen
+  // or the pause menu
+  const menu = game.playerMenu = new PlayerMenu(game);
+  $('wd-open').addEventListener('click', () => menu.open('look', $('title')));
+  $('wd-pause').addEventListener('click', () => menu.open('look', $('pause')));
+  $('btn-player').addEventListener('click', () => menu.toggle());
 
   const showSaveInfo = () => {
     const s = game.save;
@@ -51,6 +53,7 @@ function boot() {
   connect(game, savedName()); // verified invites + leaderboard, when the online service is set up (online.js)
   game.onStart = () => claimWelcome(game);
   showSaveInfo();
+  menu.onClose = showSaveInfo;
   if (!storageAvailable()) {
     $('save-warning').textContent = 'Heads up: this browser is blocking saving (private browsing?), so progress will be lost when you close the page.';
   }

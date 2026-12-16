@@ -14,6 +14,7 @@ const KEYMAP = {
   ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyK: 'sprint',
   Escape: 'pause', KeyP: 'pause',
   KeyM: 'mute',
+  KeyI: 'player',
   KeyC: 'camera',
   KeyB: 'lookback',
   KeyT: 'chat', Slash: 'chat',

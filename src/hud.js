@@ -136,17 +136,6 @@ export class HUD {
       if (edge) continue;
       ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
-    // The Mustang Market: a gold cart icon
-    const mk = g.world.places.market;
-    if (mk) {
-      const [x, y, edge] = clampEdge(toMini(mk[0], mk[1]));
-      if (!edge) {
-        ctx.fillStyle = '#c9a227'; ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.font = '9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('🛒', x, y + 0.5);
-      }
-    }
     for (const m of [...g.missions.blips(), ...(g.tutorial ? g.tutorial.blips().map((b) => ({ ...b, kind: 'target' })) : [])]) {
       const [x, y, edge] = clampEdge(toMini(m.x, m.z));
       ctx.fillStyle = m.color;

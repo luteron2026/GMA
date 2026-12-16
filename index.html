@@ -42,6 +42,7 @@
     <div id="hurt"></div>
     <button id="btn-pause" class="corner-btn" aria-label="Pause">⏸</button>
     <button id="btn-mute" class="corner-btn" aria-label="Toggle sound">🔊</button>
+    <button id="btn-player" class="corner-btn" aria-label="Player menu" title="Player: your look and the shop (I)">👤</button>
     <button id="btn-vreset" class="corner-btn" aria-label="Reset vehicles" title="Put every vehicle back where it started">🔄</button>
     <button id="btn-chat" class="corner-btn" aria-label="Chat" title="Chat (T)" hidden>💬<span id="chat-unread" hidden></span></button>
     <div id="chat" hidden>
@@ -73,7 +74,7 @@
       <p class="tagline small">Do good deeds. Mind the crosswalks: sin draws Campus Safety. Make it to chapel by 9:10.</p>
       <button id="play" class="btn primary">SINGLE PLAYER</button>
       <button id="mp-open" class="btn primary">MULTIPLAYER</button>
-      <button id="wd-open" class="btn wd-btn">👕 Customize your look</button>
+      <button id="wd-open" class="btn wd-btn">👤 Player: your look &amp; the shop</button>
       <div id="save-summary"></div>
       <button id="new-game" class="btn small-btn">Start a new game</button>
       <button id="share-open" class="btn small-btn share-btn">🎁 Share &amp; earn Chapel Credits</button>
@@ -107,7 +108,7 @@
       <button class="btn" id="abandon">Abandon mission</button>
       <button class="btn" id="to-menu">Main menu</button>
       <div class="pause-row">
-        <button class="btn small-btn wd-btn" id="wd-pause">👕 Wardrobe</button>
+        <button class="btn small-btn wd-btn" id="wd-pause">👤 Player</button>
         <button class="btn small-btn" id="tut-replay">Tutorial</button>
         <button class="btn small-btn share-btn" id="share-pause">🎁 Share &amp; earn</button>
         <button class="btn small-btn" id="reset">Reset progress</button>
@@ -141,32 +142,35 @@
     </div>
   </div>
 
-  <div id="wardrobe" class="overlay">
+  <div id="player-menu" class="overlay">
     <div class="panel wd-panel">
-      <h2>Dressing Room</h2>
-      <div class="wd-body">
-        <div class="wd-stage">
-          <canvas id="wd-preview" aria-label="Preview of your character. Drag to turn."></canvas>
-          <p class="small">Drag to turn around</p>
+      <div class="pm-head">
+        <h2>Player</h2>
+        <div class="pm-credits"><b id="pm-credits">0</b> Chapel Credits</div>
+      </div>
+      <div class="pm-tabs" role="tablist">
+        <button class="pm-tab on" id="pm-tab-look" type="button" role="tab" aria-selected="true">👕 Look</button>
+        <button class="pm-tab" id="pm-tab-shop" type="button" role="tab" aria-selected="false">🛒 Shop</button>
+      </div>
+      <div id="pm-look" role="tabpanel">
+        <div class="wd-body">
+          <div class="wd-stage">
+            <canvas id="wd-preview" aria-label="Preview of your character. Drag to turn."></canvas>
+            <p class="small">Drag to turn around</p>
+          </div>
+          <div id="wd-rows"></div>
         </div>
-        <div id="wd-rows"></div>
+        <div class="pause-row">
+          <button class="btn small-btn" id="wd-random" type="button">🎲 Surprise me</button>
+          <button class="btn small-btn" id="wd-reset" type="button">Default</button>
+        </div>
+        <p class="small">Saved on this device. Other players see your look online.</p>
       </div>
-      <div class="pause-row">
-        <button class="btn small-btn" id="wd-random" type="button">🎲 Surprise me</button>
-        <button class="btn small-btn" id="wd-reset" type="button">Default</button>
+      <div id="pm-shop" role="tabpanel" hidden>
+        <p id="mk-note" class="small"></p>
+        <div id="mk-list"></div>
       </div>
-      <button class="btn primary" id="wd-done" type="button">Looking good</button>
-      <p class="small">Saved on this device. Other players see your look online.</p>
-    </div>
-  </div>
-
-  <div id="market" class="overlay">
-    <div class="panel mk-panel">
-      <h2>🛒 Mustang Market</h2>
-      <p class="mk-bal"><span id="mk-credits">0</span> Chapel Credits to spend</p>
-      <p id="mk-note" class="small"></p>
-      <div id="mk-list"></div>
-      <button class="btn primary" id="mk-done" type="button">Done shopping</button>
+      <button class="btn primary" id="pm-done" type="button">Done</button>
     </div>
   </div>
 

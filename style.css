@@ -105,7 +105,8 @@ body.playing #hud { display: block; }
   -webkit-user-select: text; user-select: text; touch-action: manipulation;
 }
 #chat-input:focus { outline: none; }
-#btn-chat { right: calc(328px + var(--safe-r)); }
+#btn-chat { right: calc(374px + var(--safe-r)); }
+#btn-player { right: calc(328px + var(--safe-r)); }
 #btn-chat[hidden] { display: none; }
 #chat-unread {
   position: absolute; top: -6px; right: -8px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
@@ -206,7 +207,8 @@ body.touch #prompt { bottom: calc(150px + var(--safe-b)); }
 body.touch #btn-pause { right: auto; left: calc(14px + var(--safe-l)); top: auto; bottom: calc(178px + var(--safe-b)); }
 body.touch #btn-mute { right: auto; left: calc(60px + var(--safe-l)); top: auto; bottom: calc(178px + var(--safe-b)); }
 body.touch #btn-vreset { right: auto; left: calc(106px + var(--safe-l)); top: auto; bottom: calc(178px + var(--safe-b)); }
-body.touch #btn-chat { right: auto; left: calc(152px + var(--safe-l)); top: auto; bottom: calc(178px + var(--safe-b)); }
+body.touch #btn-player { right: auto; left: calc(152px + var(--safe-l)); top: auto; bottom: calc(178px + var(--safe-b)); }
+body.touch #btn-chat { right: auto; left: calc(198px + var(--safe-l)); top: auto; bottom: calc(178px + var(--safe-b)); }
 body.touch #chat { bottom: calc(224px + var(--safe-b)); }
 
 /* ---------- overlays ---------- */
@@ -315,7 +317,8 @@ body.touch #chat { bottom: calc(224px + var(--safe-b)); }
   #btn-pause { right: auto; left: calc(14px + var(--safe-l)); top: auto; bottom: calc(180px + var(--safe-b)); }
   #btn-mute { right: auto; left: calc(60px + var(--safe-l)); top: auto; bottom: calc(180px + var(--safe-b)); }
   #btn-vreset { right: auto; left: calc(106px + var(--safe-l)); top: auto; bottom: calc(180px + var(--safe-b)); }
-  #btn-chat { right: auto; left: calc(152px + var(--safe-l)); top: auto; bottom: calc(180px + var(--safe-b)); }
+  #btn-player { right: auto; left: calc(152px + var(--safe-l)); top: auto; bottom: calc(180px + var(--safe-b)); }
+  #btn-chat { right: auto; left: calc(198px + var(--safe-l)); top: auto; bottom: calc(180px + var(--safe-b)); }
   #chat { bottom: calc(226px + var(--safe-b)); width: 60vw; }
   #tutorial { font-size: 13px; }
   .toast { font-size: 13px; }
@@ -349,7 +352,7 @@ body.touch #chat { bottom: calc(224px + var(--safe-b)); }
 .wd-stage .small { margin: 4px 0 0; }
 #wd-preview { width: 220px; height: 300px; display: block; border-radius: 12px; touch-action: none; cursor: grab;
   background: radial-gradient(ellipse at 50% 35%, #3a5a8c, #10213f 75%); border: 1px solid rgba(201,162,39,.5); }
-#wd-rows { flex: 1; min-width: 0; max-height: 420px; overflow-y: auto; padding-right: 4px; }
+#wd-rows { flex: 1; min-width: 0; max-height: min(420px, calc(100vh - 270px)); overflow-y: auto; padding-right: 4px; }
 .wd-row { margin-bottom: 10px; transition: opacity .2s; }
 .wd-row.wd-off { opacity: .35; pointer-events: none; }
 .wd-head { font-size: 13px; font-weight: bold; color: var(--gold-bright); margin-bottom: 5px; }
@@ -360,14 +363,20 @@ body.touch #chat { bottom: calc(224px + var(--safe-b)); }
 .wd-chip { padding: 6px 11px; font: bold 13px "Trebuchet MS", sans-serif; color: #fff; cursor: pointer; touch-action: manipulation;
   background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.4); border-radius: 999px; }
 .wd-chip.on { background: var(--gold-bright); color: #1a1200; border-color: #fff3c0; }
-.wd-panel #wd-done { margin-top: 12px; }
-/* The Mustang Market (market.js) */
-.mk-panel { width: min(600px, 100%); max-width: 600px; margin: auto; padding: 18px 22px; }
-.mk-panel h2 { margin-bottom: 4px; }
-.mk-bal { margin: 0; font-size: 18px; }
-.mk-bal span { color: var(--gold-bright); font-weight: bold; }
-#mk-note { margin: 4px 0 10px; font-style: italic; }
-#mk-list { text-align: left; max-height: min(52vh, 440px); overflow-y: auto; padding-right: 4px; }
+/* The Player menu (playermenu.js): Look and Shop tabs */
+.pm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pm-head h2 { margin: 0; }
+.pm-credits { font-size: 16px; }
+.pm-credits b { color: var(--gold-bright); }
+.pm-tabs { display: flex; gap: 6px; margin: 8px 0 12px; border-bottom: 2px solid rgba(243,213,107,.35); }
+.pm-tab { padding: 8px 18px; font: bold 15px "Trebuchet MS", sans-serif; color: #fff; cursor: pointer; touch-action: manipulation;
+  background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.25); border-bottom: none; border-radius: 10px 10px 0 0; opacity: .75; }
+.pm-tab.on { background: var(--gold-bright); color: #1a1200; border-color: #fff3c0; opacity: 1; }
+#pm-look .small { margin: 6px 0 0; }
+#pm-done { margin-top: 12px; }
+/* The shop tab (market.js) */
+#mk-note { margin: 0 0 8px; font-style: italic; text-align: left; min-height: 1.3em; }
+#mk-list { text-align: left; max-height: min(50vh, 420px); overflow-y: auto; padding-right: 4px; }
 .mk-item { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,.12); }
 .mk-icon { font-size: 28px; flex: 0 0 36px; text-align: center; }
 .mk-text { flex: 1; min-width: 0; }
@@ -375,15 +384,14 @@ body.touch #chat { bottom: calc(224px + var(--safe-b)); }
 .mk-text span { display: block; font-size: 12.5px; opacity: .8; }
 .mk-item .mk-buy { margin: 0; flex: 0 0 auto; min-width: 92px; touch-action: manipulation; }
 .mk-owned .mk-buy { border-color: #7ccf7c; color: #7ccf7c; }
-.mk-panel #mk-done { margin-top: 12px; }
 @media (max-height: 520px) {
-  .mk-panel { padding: 10px 18px; }
-  .mk-panel h2 { font-size: 24px; margin-bottom: 0; }
-  .mk-bal { font-size: 15px; }
-  #mk-note { display: none; }
-  #mk-list { max-height: calc(100vh - 150px); }
+  .wd-panel { padding: 10px 18px; }
+  .pm-head h2 { font-size: 24px; }
+  .pm-tabs { margin: 4px 0 8px; }
+  .pm-tab { padding: 5px 14px; font-size: 14px; }
+  #mk-list { max-height: calc(100vh - 190px); }
   .mk-item { padding: 5px 4px; }
-  .mk-panel #mk-done { margin-top: 8px; font-size: 18px; padding: 8px 22px; }
+  #pm-done { margin-top: 8px; font-size: 18px; padding: 8px 22px; }
 }
 @media (max-width: 640px), (max-height: 520px) {
   .wd-body { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -395,6 +403,9 @@ body.touch #chat { bottom: calc(224px + var(--safe-b)); }
 @media (max-height: 520px) and (min-width: 641px) {
   .wd-body { flex-direction: row; }
   .wd-stage { flex: 0 0 160px; }
-  #wd-preview { width: 160px; height: 200px; }
-  #wd-rows { max-height: 260px; overflow-y: auto; }
+  #wd-preview { width: 140px; height: min(200px, calc(100vh - 200px)); }
+  .wd-stage .small { display: none; }
+  #wd-rows { max-height: calc(100vh - 190px); overflow-y: auto; }
+  #pm-look > .small { display: none; }
+  #pm-look .pause-row .small-btn { margin-top: 6px; padding: 5px 14px; }
 }
