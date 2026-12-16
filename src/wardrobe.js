@@ -1,5 +1,5 @@
-// The dressing room: pick your skin tone, hair, T-shirt (plain or a TMU print), pants and a
-// hat, with a turning preview of yourself. Opens from the title screen and the pause menu.
+// The dressing room, the Look tab of the Player menu (playermenu.js): pick your skin tone, hair,
+// T-shirt (plain or a TMU print), pants and a hat, with a turning preview of yourself.
 // The look is kept on this device apart from the game save, so starting a new game keeps
 // your clothes, and other players see it online (net.js sends it).
 import * as THREE from 'three';
@@ -40,15 +40,12 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 export class Wardrobe {
   constructor(game) {
     this.game = game;
-    this.panel = document.getElementById('wardrobe');
     this.rows = document.getElementById('wd-rows');
     this.canvas = document.getElementById('wd-preview');
-    this.back = null;
     this.look = { ...game.player.look };
     this.spin = 0.5;
     this.drag = null;
     this.buildRows();
-    document.getElementById('wd-done').addEventListener('click', () => this.close());
     document.getElementById('wd-random').addEventListener('click', () => this.set(randomWardrobe()));
     document.getElementById('wd-reset').addEventListener('click', () => this.set({ ...DEFAULT_LOOK }));
     // Drag the preview to turn yourself around
@@ -61,13 +58,6 @@ export class Wardrobe {
     const up = () => { this.drag = null; };
     this.canvas.addEventListener('pointerup', up);
     this.canvas.addEventListener('pointercancel', up);
-    // Esc closes the dressing room (and doesn't reach the game's pause key)
-    addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || !this.panel.classList.contains('show')) return;
-      e.stopPropagation();
-      e.preventDefault();
-      this.close();
-    }, true);
   }
 
   buildRows() {
@@ -120,21 +110,18 @@ export class Wardrobe {
     this.game.player.setLook(this.look);
   }
 
-  open(from) {
-    this.back = from;
-    if (from) from.classList.remove('show');
-    this.panel.classList.add('show');
+  // The tab is showing: start the turning preview
+  show() {
     this.ensurePreview();
     this.set(this.game.player.look);
     this.last = performance.now();
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
   }
 
-  close() {
-    this.panel.classList.remove('show');
+  // The tab or the menu closed: stop the preview, and show other players the new look
+  hide() {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
-    if (this.back) this.back.classList.add('show');
     if (this.game.net) this.game.net.sendLook();
   }
 

@@ -16,7 +16,6 @@ import { planDixonFireplace, DixonFireplace } from './fireplace.js';
 import { buildTrophyCoffee, buildTrophyNorth } from './trophy.js';
 import { buildMacArthurFront } from './macarthur.js';
 import { planGuardShack, buildGuardShack } from './shack.js';
-import { planMarket, buildMarket } from './market.js';
 import { planHotchkissStairs, buildHotchkissStairs } from './stairs.js';
 import { planMustangGrill, buildMustangGrill } from './grill.js';
 
@@ -87,7 +86,6 @@ export class World {
     this.planTrophy();
     planMustangGrill(this); // the Mustang Grill's decks on the Dunkin Student Center
     planGuardShack(this); // the Campus Safety booth at the entrance drive
-    planMarket(this); // the Mustang Market stall by the spawn point
     this.fireSpot = planDixonFireplace(this); // the outdoor fireplace in Dixon's courtyard
     this.pavedAt = makePavedTest(this); // campus-space test: streets, drives, lots, walks
     this.planVehicleSpots();
@@ -116,7 +114,6 @@ export class World {
     this.buildTrophy(extra);
     buildMustangGrill(this, extra);
     buildGuardShack(this, extra);
-    buildMarket(this, extra);
     buildHotchkissStairs(this, extra);
     buildTrophyNorth(this, extra); // the walk-up window on North Campus
     if (this.fireSpot) this.fireplace = new DixonFireplace(this, this.fireSpot, extra);
